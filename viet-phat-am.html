@@ -147,6 +147,33 @@ canvas#graph{width:100%;height:180px;display:block;border-radius:10px;background
 .pcons b{font-family:var(--f-viet)}
 .pcons.on{color:var(--accent)}
 .tag.cc{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent)}
+.srstat{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:.9rem}
+.srline{display:flex;align-items:center;gap:8px;font-weight:600}
+.srtime{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:400;font-size:.82rem}
+.srsub{font-size:.8rem;color:var(--muted)}
+.srsub:empty{display:none}
+.srdot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--muted)}
+.srdot.listen{background:var(--rec);animation:pulse 1s infinite}
+.srdot.work{background:none;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+.srdot.done{background:var(--good)}
+.srdot.fail{background:var(--bad)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.srrec{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;color:var(--muted);cursor:pointer}
+.srrec input{margin-top:3px;accent-color:var(--accent)}
+.tipbox{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+.tipbox h3{margin:0;font-size:.95rem}
+.tipsyl{display:flex;flex-direction:column;gap:4px}
+.tipsyl .hd{font-weight:700;font-family:var(--f-viet)}
+.chk{display:flex;gap:6px;font-size:.86rem;font-variant-numeric:tabular-nums}
+.chk .ic{flex:none;width:1.2em;font-weight:700}
+.chk.ok .ic{color:var(--good)} .chk.no .ic{color:var(--bad)}
+.chk.no{font-weight:600}
+.conf{font-size:.86rem;background:var(--soft);border-radius:8px;padding:7px 10px}
+.tipact{display:flex;gap:6px;flex-wrap:wrap}
+.tipact button{font:600 .8rem var(--f-body);border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:5px 10px;border-radius:8px;cursor:pointer}
+.srtips{margin-top:8px;display:flex;flex-direction:column;gap:8px;font-size:.88rem}
+.srtip{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.srtip b{font-family:var(--f-viet)}
 .cons{background:var(--soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:.9rem}
 .cons .ch{font-family:var(--f-viet);font-weight:800}
 .vbar{position:relative;height:22px;border-radius:6px;background:var(--surface);border:1px solid var(--line);overflow:hidden}
@@ -319,12 +346,19 @@ select.sm{width:auto;font:600 .85rem var(--f-body);padding:5px 8px}
       <canvas id="graph" width="640" height="360"></canvas>
       <div class="legend"><span><i id="lgRef"></i>목표 성조 모양</span><span><i style="background:var(--fg)"></i>내 목소리</span></div>
       <div class="fb" id="rFb"></div>
+      <div class="tipbox" id="rTips" hidden></div>
       <div class="cons" id="rCons" hidden></div>
       <div class="stats" id="rStats"></div>
     </div>
 
     <div class="res" id="srBox">
       <button class="ghost" id="srBtn">🗣 단어 인식으로 확인</button>
+      <div class="srstat" id="srStat" hidden>
+        <div class="srline"><span class="srdot" id="srDot"></span><span id="srStage"></span><span class="srtime" id="srTime"></span></div>
+        <div class="meter" id="srMeterBox" hidden><i id="srMeter"></i></div>
+        <div class="srsub" id="srSub"></div>
+      </div>
+      <label class="srrec"><input type="checkbox" id="srRecChk" checked> 단어 인식할 때 내 목소리도 녹음하기 (‘▶ 내 녹음’·‘⬇ 저장’으로 들을 수 있어요. Android에서는 켜면 인식이 안 되거나 오래 걸릴 수 있어요)</label>
       <div class="sr" id="srOut" hidden></div>
     </div>
   </div>
@@ -560,7 +594,14 @@ function showTab(name){
   window.scrollTo({top:0});
 }
 document.querySelectorAll(".tab").forEach(tab=>tab.addEventListener("click",()=>showTab(tab.dataset.tab)));
+function goItem(id){
+  showTab("all"); catF="all"; $("stF").value="all";
+  $("catF").querySelectorAll("[data-c]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.c==="all"));
+  openIds.add(id); renderCatalog();
+  const el=$("it-"+id); if(el) el.scrollIntoView({block:"center"});
+}
 document.addEventListener("click",e=>{
+  const gi=e.target.closest("[data-goitem]"); if(gi){ goItem(gi.dataset.goitem); return; }
   const s=e.target.closest("[data-say]"); if(s){speak(s.dataset.say);return;}
   const p=e.target.closest("[data-practice]"); if(p){setWord(p.dataset.practice);showTab("rec");}
 });
@@ -679,14 +720,15 @@ function setWord(w){
   target=w; $("pWord").value=w;
   const last=w.split(" ").pop(); const t=T(toneOf(last));
   $("pSyl").textContent=w; $("pSyl").style.color=`var(${t.color})`;
-  $("pTone").textContent=(w.includes(" ")?"마지막 음절 ":"")+`성조: ${t.name}`+(w.includes(" ")?" (여러 음절은 마지막 음절을 채점해요)":"");
+  const sy=w.trim().split(/\s+/);
+  $("pTone").textContent = sy.length>1 ? `성조: ${sy.map(x=>`${x} ${toneLabel(toneOf(x))}`).join(" · ")} (음절마다 따로 채점해요)` : `성조: ${toneLabel(toneOf(w))}`;
   $("pDesc").textContent=t.desc; $("pCt").innerHTML=contour(t);
   const mn=meanOf(w); $("pMean").textContent=mn?`뜻: ${mn}`:"";
   const sr=w.split(" ").map(x=>southRead(x)||"").filter(Boolean);
   $("pSouth").textContent=isSouth()&&sr.length?`남부 발음 ≈ ${w.split(" ").map(x=>southRead(x)||x).join(" ")}`:"";
   showConsAvail(w);
   if(typeof refreshRef==="function"&&$("refState")) refreshRef();
-  $("res").hidden=true; $("srOut").hidden=true; $("mineBtn").disabled=true; mineURL=null; $("dlBtn").disabled=true; mineBlob=null; $("rCons").hidden=true;
+  $("res").hidden=true; $("srOut").hidden=true; $("mineBtn").disabled=true; mineURL=null; $("dlBtn").disabled=true; mineBlob=null; $("rCons").hidden=true; if(!srRun&&$("srStat")) $("srStat").hidden=true;
 }
 $("pWord").addEventListener("change",e=>setWord(e.target.value));
 $("refBtn").addEventListener("click",()=>speak(target));
@@ -728,7 +770,7 @@ $("refFile").addEventListener("change",e=>{
 $("refDel").addEventListener("click",async()=>{ try{await REFS.del(target);}catch(e){} refreshRef(); renderCatalog(); });
 
 /* ---------- recording + pitch analysis ---------- */
-let noiseRms=[],peakRms=0,stream=null,actx=null,mediaRec=null,chunks=[],mineURL=null,recording=false,raf=0,frames=[],t0=0,lastVoice=0,srcNode=null,analyser=null,mineAudio=null,mineBlob=null,mineWord="",mineTime=0,mineScore=null;
+let noiseRms=[],peakRms=0,stream=null,actx=null,mediaRec=null,chunks=[],mineURL=null,recording=false,raf=0,frames=[],t0=0,lastVoice=0,srcNode=null,analyser=null,mineAudio=null,mineBlob=null,mineWord="",mineTime=0,mineScore=null,mineTag="";
 const MAX_MS=3000;
 function msg(t){const m=$("recMsg"); if(!t){m.hidden=true;return;} m.hidden=false; m.textContent=t;}
 
@@ -763,7 +805,7 @@ async function startRec(){
   analyser=actx.createAnalyser(); analyser.fftSize=2048; srcNode.connect(analyser);
   chunks=[];
   try{mediaRec=new MediaRecorder(stream); mediaRec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-    mediaRec.onstop=()=>{const blob=new Blob(chunks,{type:mediaRec.mimeType||"audio/webm"}); if(mineURL)URL.revokeObjectURL(mineURL); mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=target; mineTime=Date.now(); $("mineBtn").disabled=false; $("dlBtn").disabled=false; if(!$("res").hidden&&mineScore!==null) checkConsonant(blob,mineWord); else $("rCons").hidden=true;};
+    mediaRec.onstop=()=>{const blob=new Blob(chunks,{type:mediaRec.mimeType||"audio/webm"}); if(mineURL)URL.revokeObjectURL(mineURL); mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=target; mineTime=Date.now(); mineTag=""; $("mineBtn").disabled=false; $("dlBtn").disabled=false; if(!$("res").hidden&&mineScore!==null) checkConsonant(blob,mineWord); else $("rCons").hidden=true;};
     mediaRec.start();}catch(e){mediaRec=null;}
   frames=[]; t0=performance.now(); lastVoice=0; recording=true; noiseRms=[]; peakRms=0;
   $("recBtn").classList.add("on"); $("recTxt").textContent="녹음 중… 탭하면 정지";
@@ -827,10 +869,34 @@ const CONS_RULES={
   "b":{name:"b",good:[0,8],warn:14,low:false,tip:"바람 없이, 입술을 닫은 채 목을 먼저 울리고 떼세요.",over:"바람이 섞여 p처럼 들릴 수 있어요."},
   "t":{name:"t",good:[0,15],warn:35,low:false,tip:"ㄸ처럼 바람 없이 짧게 떼세요.",over:"바람이 많아 th처럼 들릴 수 있어요."},
   "c":{name:"c / k / q",good:[0,30],warn:50,low:false,tip:"ㄲ처럼 바람 없이 떼세요.",over:"ㅋ처럼 바람이 많아요."},
-  "th":{name:"th",good:[45,120],warn:25,low:true,tip:"ㅌ처럼 바람을 세게, 길게 내보내세요.",under:"바람이 약해 t(ㄸ)처럼 들릴 수 있어요."}
+  "th":{name:"th",good:[45,120],warn:25,low:true,tip:"ㅌ처럼 바람을 세게, 길게 내보내세요.",under:"바람이 약해 t(ㄸ)처럼 들릴 수 있어요."},
+  "zN":{name:"gi / d / r (북부 z)",what:"모음 전 마찰",max:160,lowLbl:"마찰 없음 (y)",highLbl:"긴 마찰 (z)",good:[80,400],warn:40,low:true,
+        tip:"혀끝을 윗잇몸 가까이 두고 영어 zoo의 z처럼 ‘즈—’ 떨리는 소리를 낸 채로 모음까지 이어가세요. 혀를 붙였다 떼는 한국어 ㅈ이 되지 않게요.",
+        under:"마찰이 짧아 한국어 ‘ㅈ’이나 ‘이(y)’처럼 들릴 수 있어요."},
+  "jS":{name:"d / gi (남부 y)",what:"모음 전 마찰",max:160,lowLbl:"마찰 없음 (y)",highLbl:"긴 마찰 (z)",good:[0,25],warn:60,low:false,
+        tip:"혀를 어디에도 붙이지 말고 ‘이’에서 미끄러지듯 모음으로 넘어가세요 (giáo ≈ 야오, dạ ≈ 야).",
+        over:"마찰 소리가 섞여 북부식 z나 한국어 ‘ㅈ’처럼 들려요."}
 };
+// length of frication (high-frequency noise) right before the first strong vowel, in ms
+function measureFrication(x,sr){
+  const f=Math.max(1,Math.round(sr/16000)), s=sr/f, n=Math.floor(x.length/f), y=new Float32Array(n);
+  for(let i=0;i<n;i++){let a=0;for(let j=0;j<f;j++)a+=x[i*f+j];y[i]=a/f;}
+  // simple high-pass: second difference emphasises > ~3 kHz
+  const hop=Math.round(s*0.005), win=Math.round(s*0.01), F=[];
+  for(let i=2;i+win<n;i+=hop){let e=0,h=0;for(let k=i;k<i+win;k++){e+=y[k]*y[k];const d=y[k]-2*y[k-1]+y[k-2];h+=d*d;}F.push({t:i/s,rms:Math.sqrt(e/win),hf:Math.sqrt(h/win)});}
+  if(!F.length) return null;
+  const pk=Math.max(...F.map(z=>z.rms)), floor=[...F.map(z=>z.rms)].sort((a,b)=>a-b)[Math.floor(F.length*.1)]+1e-5;
+  const vo=F.findIndex(z=>z.rms>0.3*pk); if(vo<0) return null;
+  const vowelHf=median(F.slice(vo,vo+10).map(z=>z.hf/(z.rms+1e-9)));
+  // walk back from the vowel while frames are noisy (hf share well above the vowel's) and not silent
+  let k=vo-1, cnt=0, hfAbs=Math.max(...F.slice(vo,vo+10).map(z=>z.hf))*0.15;
+  while(k>=0 && F[k].rms>Math.max(floor*3,pk*0.01) && (F[k].hf/(F[k].rms+1e-9)>vowelHf*3 || F[k].hf>hfAbs)){cnt++;k--;}
+  // also count noisy frames inside the vowel's first 30 ms (voiced z keeps buzzing into the vowel)
+  return {fric:cnt*hop/s*1000, vowelHf};
+}
 function consKey(word){
-  const w=word.normalize("NFC").toLowerCase().trim();
+  const w=word.normalize("NFC").toLowerCase().trim(), ini=consInitial(word);
+  if(ini==="gi"||ini==="d"||(ini==="r"&&!isSouth())) return isSouth()?"jS":"zN";
   if(/^(kh|tr|ch)/.test(w)) return null;
   if(w.startsWith("th")) return "th";
   if(w.startsWith("đ")) return "đ";
@@ -846,15 +912,15 @@ function consInitial(word){
 function showConsAvail(word){
   const el=$("pCons"); if(!el) return;
   const key=consKey(word), ini=consInitial(word);
-  if(isSouth()&&/^(v|d|gi|r)/.test(ini)){
+  if(isSouth()&&/^(v|r)/.test(ini)){
     el.classList.remove("on");
     el.innerHTML=`남부 ‘이(y)’ 소리 첫소리 <b>${esc(ini)}</b>: 자동 점검은 안 돼요. ‘▶ 내 녹음’을 들으며 ‘브·즈’ 같은 마찰 없이 ‘이’처럼 부드럽게 시작했는지 확인하세요.`;
     return;
   }
   el.classList.toggle("on",!!key);
   el.innerHTML = key ? `✓ 자음 점검 가능: 첫소리 <b>${CONS_RULES[key].name}</b>`
-    : ini ? `자음 점검 미지원: 첫소리 <b>${esc(ini)}</b> (점검 가능: đ, b, t, th, c/k/q)`
-    : `자음 점검 없음: 모음으로 시작하는 단어예요 (점검 가능: đ, b, t, th, c/k/q)`;
+    : ini ? `자음 점검 미지원: 첫소리 <b>${esc(ini)}</b> (점검 가능: đ, b, t, th, c/k/q, gi/d${isSouth()?"":"/r"})`
+    : `자음 점검 없음: 모음으로 시작하는 단어예요 (점검 가능: đ, b, t, th, c/k/q, gi/d${isSouth()?"":"/r"})`;
 }
 function judgeCons(key,asp){
   const r=CONS_RULES[key];
@@ -870,19 +936,20 @@ async function checkConsonant(blob,word){
     actx=actx||new (window.AudioContext||window.webkitAudioContext)();
     const buf=await decode(await blob.arrayBuffer()), n=buf.length, x=new Float32Array(n);
     for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c); for(let i=0;i<n;i++) x[i]+=d[i]/buf.numberOfChannels;}
-    r=measureOnset(x,buf.sampleRate);
+    if(key==="zN"||key==="jS"){ const m=measureFrication(x,buf.sampleRate); r=m&&{asp:Math.round(m.fric)}; }
+    else r=measureOnset(x,buf.sampleRate);
   }catch(e){ r=null; }
   if(target!==word) return;
   if(!r){ box.innerHTML="첫소리를 찾지 못했어요. 녹음 시작 후 잠깐 쉬었다가 또박또박 말해보세요."; return; }
-  const rule=CONS_RULES[key], v=judgeCons(key,r.asp), MAXMS=80;
+  const rule=CONS_RULES[key], v=judgeCons(key,r.asp), MAXMS=rule.max||80;
   const pct=ms=>Math.min(100,ms/MAXMS*100);
   const z0=pct(rule.good[0]), z1=pct(Math.min(rule.good[1],MAXMS));
   const verdict=v==="good"?"좋아요":v==="warn"?"조금 아쉬워요":"고쳐야 해요";
   const msg=v==="good"?"":(rule.low?rule.under:rule.over)+" ";
-  box.innerHTML=`<div>첫소리 <span class="ch">${rule.name}</span> 점검: 모음 전 바람 <b class="sc ${v==="good"?"sc-g":v==="warn"?"sc-w":"sc-b"}">${r.asp}ms · ${verdict}</b></div>
+  box.innerHTML=`<div>첫소리 <span class="ch">${rule.name}</span> 점검: ${rule.what||"모음 전 바람"} <b class="sc ${v==="good"?"sc-g":v==="warn"?"sc-w":"sc-b"}">${r.asp}ms · ${verdict}</b></div>
     <div><div class="vbar"><div class="zone" style="left:${z0}%;width:${z1-z0}%"></div><div class="mk" style="left:${pct(r.asp)}%"></div></div>
-    <div class="vscale"><span>0ms 바람 없음</span><span>초록 = 목표</span><span>${MAXMS}ms+ 바람 많음</span></div></div>
-    <div>${msg}${rule.tip}</div>`;
+    <div class="vscale"><span>0ms ${rule.lowLbl||"바람 없음"}</span><span>초록 = 목표</span><span>${MAXMS}ms+ ${rule.highLbl||"바람 많음"}</span></div></div>
+    <div>${msg}${rule.tip}</div>${rule.max?`<div class="hm">참고용 측정이에요. 마이크와 발음 습관에 따라 오차가 있어요.</div>`:""}`;
   // attach to the history entry of this attempt
   const h=[...hist].reverse().find(e=>e.w===word&&e.k!=="sr"&&Date.now()-e.t<15000);
   if(h){ h.ci=key; h.ca=r.asp; h.cv=v; saveHist(); renderRecords(); if(typeof renderCatalog==="function") renderCatalog(); }
@@ -908,7 +975,7 @@ $("dlBtn").addEventListener("click",async()=>{
   const d=new Date(mineTime), pad=x=>String(x).padStart(2,"0");
   const stamp=`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
   const ascii=mineWord.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"")||"word";
-  const base=`viet_${ascii}_${stamp}${mineScore!==null?`_${mineScore}pt`:""}`; // ASCII-only: some browsers drop non-ASCII download names
+  const base=`viet_${ascii}_${stamp}${mineTag?`_${mineTag}`:mineScore!==null?`_${mineScore}pt`:""}`; // ASCII-only: some browsers drop non-ASCII download names
   let file=mineBlob, ext=(mineBlob.type.includes("mp4")?"m4a":mineBlob.type.includes("ogg")?"ogg":"webm");
   try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); file=toWav(await decode(await mineBlob.arrayBuffer())); ext="wav"; }catch(e){}
   const url=URL.createObjectURL(file), a=document.createElement("a");
@@ -918,8 +985,8 @@ $("dlBtn").addEventListener("click",async()=>{
 });
 
 function median(a){const s=[...a].sort((p,q)=>p-q);return s[s.length>>1];}
-function analyze(fr){
-  // drop weak voiced frames (background noise), keep voiced span, convert to semitones, smooth, fix octave jumps
+function cleanFrames(fr){
+  // drop weak voiced frames (background noise)
   const pk=Math.max(0,...fr.filter(f=>f.f).map(f=>f.rms||0));
   if(pk>0){
     fr=fr.map(f=>f.f&&(f.rms||0)<0.15*pk?{...f,f:null}:f);
@@ -937,17 +1004,41 @@ function analyze(fr){
       return Math.abs(12*Math.log2(f.f/fr[near].f))>4?{...f,f:null}:f;
     });
   }
-  let a=fr.findIndex(f=>f.f), b=fr.length-1-[...fr].reverse().findIndex(f=>f.f);
-  if(a<0) return null;
-  // use the last voiced run cluster for multi-syllable phrases: analyze final syllable
-  const span=fr.slice(a,b+1);
-  if(target.includes(" ")){
-    // find last gap >= 120ms
-    let cut=0; for(let i=1;i<span.length;i++){ if(!span[i].f){let j=i;while(j<span.length&&!span[j].f)j++; if(j<span.length&&span[j].t-span[i-1].t>=120)cut=j; i=j;} }
-    span.splice(0,cut);
+  return fr;
+}
+function voicedSpan(fr){
+  const a=fr.findIndex(f=>f.f); if(a<0) return null;
+  const b=fr.length-1-[...fr].reverse().findIndex(f=>f.f);
+  return fr.slice(a,b+1);
+}
+function analyze(fr){ const sp=voicedSpan(cleanFrames(fr)); return sp?analyzeSpan(sp):null; }
+// split an utterance into n syllables at the deepest loudness dips / voiceless gaps
+function segmentSyllables(fr,n){
+  const span=voicedSpan(cleanFrames(fr)); if(!span) return null;
+  if(n<=1) return [span];
+  const L=span.length, dt=L>1?(span[L-1].t-span[0].t)/(L-1):16.7;
+  const minLen=Math.max(3,Math.round(90/dt)), win=Math.max(3,Math.round(150/dt));
+  const e=span.map((f,i)=>{let a=0,c=0;for(let j=Math.max(0,i-1);j<=Math.min(L-1,i+1);j++){a+=span[j].rms||0;c++;}return a/c;});
+  const cand=[];
+  for(let k=minLen;k<L-minLen;k++){
+    const isMin=e[k]<=e[k-1]&&e[k]<=e[k+1];
+    if(!isMin&&span[k].f) continue;
+    const left=Math.max(...e.slice(Math.max(0,k-win),k)), right=Math.max(...e.slice(k+1,Math.min(L,k+win+1)));
+    cand.push({k,depth:Math.min(left,right)/(e[k]+1e-6)*(span[k].f?1:2)});
   }
+  cand.sort((p,q)=>q.depth-p.depth);
+  let cuts=[]; for(const c of cand){ if(cuts.every(k=>Math.abs(k-c.k)>=minLen)) cuts.push(c.k); if(cuts.length===n-1) break; }
+  if(cuts.length<n-1){ cuts=[]; for(let i=1;i<n;i++) cuts.push(Math.round(L*i/n)); }
+  cuts.sort((p,q)=>p-q);
+  const segs=[]; let st=0; for(const k of [...cuts,L]){ segs.push(span.slice(st,k)); st=k; }
+  // drop ~35 ms at each inner edge: the analysis window still carries the neighbouring syllable there
+  return segs.map((sg,i)=>{ let v=voicedSpan(sg)||sg; const cut=Math.max(1,Math.round(35/dt));
+    if(v.length>4*cut){ v=v.slice(i>0?cut:0, i<segs.length-1?v.length-cut:v.length); } return v; });
+}
+function analyzeSpan(span){
+  // convert to semitones, smooth, fix octave jumps
   const voiced=span.filter(f=>f.f);
-  if(voiced.length<5) return null;
+  if(voiced.length<4) return null;
   const ref=median(voiced.slice(0,Math.max(3,Math.floor(voiced.length*.15))).map(f=>f.f));
   let pts=span.map(f=>f.f?{t:f.t,st:12*Math.log2(f.f/ref)}:{t:f.t,st:null});
   const med=median(pts.filter(p=>p.st!==null).map(p=>p.st));
@@ -995,62 +1086,201 @@ function classifySouth(A){
 }
 const sameTone=(a,b)=>a===b||(isSouth()&&a>=3&&a<=4&&b>=3&&b<=4);
 const toneLabel=id=>isSouth()&&(id===3||id===4)?"hỏi·ngã":TONES[id].name;
-function score(){
-  const A=analyze(frames), tgt=toneOf(target.split(" ").pop());
-  $("res").hidden=false;
-  if(!A){
-    mineScore=null; $("rScore").textContent="–"; $("rScore").style.color=css("--muted");
-    $("rLabel").textContent="목소리가 잘 안 들렸어요";
-    $("rFb").textContent="조금 더 크게, 모음을 길게 끌어서 다시 녹음해보세요."; $("rStats").textContent="";
-    drawGraph(null,tgt); return;
-  }
+function judgeSyl(A,syl){
+  const tgt=toneOf(syl);
+  if(!A) return {syl,tgt,A:null,det:null,s:5,checked:false};
   let {fit,det}=isSouth()?classifySouth(A):classify(A), mx=Math.max(...fit);
   if(sameTone(det,tgt)) det=tgt;
   let s = det===tgt ? Math.round(72+28*Math.min(1,fit[tgt]/.8)) : Math.round(68*fit[tgt]/mx);
   // syllables ending in -p/-t/-c/-ch can only carry sắc or nặng, and both are short: judge by direction only
-  const lastSyl=stripTone(target.split(" ").pop()).toLowerCase(), checked=/(p|t|c|ch)$/.test(lastSyl)&&(tgt===2||tgt===5);
+  const checked=/(p|t|c|ch)$/.test(stripTone(syl).toLowerCase())&&(tgt===2||tgt===5);
   if(checked){
     det = A.rise>-1 ? 2 : 5;
     const margin = tgt===2 ? (A.rise+1)/3 : (-A.rise-1)/3;
     s = det===tgt ? Math.round(75+25*Math.min(1,Math.max(0,margin))) : Math.round(45*Math.max(0,1+margin));
   }
-  s=Math.max(5,Math.min(100,s));
+  return {syl,tgt,A,det,s:Math.max(5,Math.min(100,s)),checked};
+}
+
+/* ---------- coaching: measured values vs targets, and what the confusion means ---------- */
+const fmtSt=x=>(x>=0?"+":"")+x.toFixed(1)+"반음";
+function toneChecks(p){
+  const A=p.A, t=p.tgt, S=isSouth(), c=[], r=A.rise, d=A.dur;
+  if(p.checked){
+    if(t===2) c.push([r>=0.5,`끝 높이 ${fmtSt(r)} → +0.5반음 이상 (짧고 높게)`]);
+    else c.push([r<=-1.5,`떨어진 폭 ${fmtSt(r)} → -1.5반음 이하로 뚝`]);
+    return c;
+  }
+  if(t===0){ c.push([Math.abs(r)<=1.5,`처음과 끝 높이 차이 ${fmtSt(r)} → ±1.5반음 안`]); c.push([A.range<=2.5,`오르내림 폭 ${A.range.toFixed(1)}반음 → 2.5반음 이하`]); }
+  else if(t===1){ c.push([r<=-2,`내려간 폭 ${fmtSt(r)} → -2반음 이하`]); c.push([d>=0.3,`길이 ${d.toFixed(2)}초 → 0.3초 이상 길게 끌기`]); c.push([A.recov<=1.5,`끝에서 다시 올라간 폭 ${A.recov.toFixed(1)}반음 → 1.5반음 이하`]); }
+  else if(t===2){ c.push([r>=2.5,`올라간 폭 ${fmtSt(r)} → +2.5반음 이상`]); c.push([A.dip<=1.5,`처음에 내려간 폭 ${A.dip.toFixed(1)}반음 → 1.5반음 이하`]); }
+  else if(t===3||(t===4&&S)){
+    c.push([A.dip>=1.5,`중간에 내려간 폭 ${A.dip.toFixed(1)}반음 → 1.5반음 이상`]);
+    c.push([A.recov>=(S?2.5:1.2),`다시 올라간 폭 ${A.recov.toFixed(1)}반음 → ${S?"2.5":"1.2"}반음 이상`]);
+    if(S) c.push([r>=-0.5,`끝 높이 ${fmtSt(r)} → 시작과 같거나 더 높게`]);
+  }
+  else if(t===4){ c.push([r>=2,`올라간 폭 ${fmtSt(r)} → +2반음 이상`]); c.push([!!A.brk,`중간 목 끊김 ${A.brk?"있음":"없음"} → 한 번 끊어야 해요`]); }
+  else if(t===5&&!S){ c.push([r<=-1.2,`떨어진 폭 ${fmtSt(r)} → -1.2반음 이하`]); c.push([d<=0.32||!!A.brk,`길이 ${d.toFixed(2)}초 → 0.3초 이하로 짧게 (또는 목을 막아 끊기)`]); }
+  else if(t===5){ c.push([A.dip>=0.8,`낮게 내려간 폭 ${A.dip.toFixed(1)}반음 → 0.8반음 이상`]); c.push([A.recov>=1&&r<=1.5,`끝에서 살짝 올라옴 (${fmtSt(r)}) → 시작 근처까지만`]); }
+  return c;
+}
+const CONF={
+ "1-5":"huyền을 nặng처럼 말했어요. nặng은 짧게 뚝 끊고, huyền은 길게 끌며 부드럽게 내려가요. 모음을 더 길게 끌어 보세요.",
+ "1-0":"huyền을 ngang처럼 말했어요. 내려가는 폭이 부족해요. 평소보다 낮게 시작해서 더 내려가세요.",
+ "1-3":"huyền을 hỏi처럼 말했어요. 끝에서 다시 올라가지 말고 끝까지 내려가세요.",
+ "2-0":"sắc을 ngang처럼 말했어요. 끝을 확실히 높이 올리세요. 놀라서 ‘어?’ 하고 묻듯이요.",
+ "2-3":"sắc을 hỏi처럼 말했어요. 처음에 내려가지 말고 바로 올라가세요.",
+ "2-4":"sắc을 ngã처럼 말했어요. 중간에 목을 끊지 말고 매끄럽게 올리세요.",
+ "2-1":"sắc을 huyền처럼 말했어요. 방향이 반대예요. 끝을 높이 올리세요.",
+ "2-5":"sắc을 nặng처럼 말했어요. 방향이 반대예요. 끝을 높이 올리세요.",
+ "3-1":"hỏi를 huyền처럼 말했어요. 내려간 뒤 끝에서 살짝 다시 올리세요.",
+ "3-2":"hỏi를 sắc처럼 말했어요. 먼저 확실히 내려간 다음 올리세요.",
+ "3-4":"hỏi를 ngã처럼 말했어요. 목을 끊지 말고, 낮게 내려갔다 살짝만 올리세요.",
+ "3-5":"hỏi를 nặng처럼 말했어요. 짧게 끊지 말고, 내려간 뒤 다시 올라오세요.",
+ "4-2":"ngã를 sắc처럼 말했어요. 올라가는 중간에 목을 한 번 ‘끊었다가’ 더 높이 올리세요.",
+ "4-3":"ngã를 hỏi처럼 말했어요. 처음부터 위쪽으로 올라가고, 중간에 목을 끊으세요.",
+ "5-1":"nặng을 huyền처럼 말했어요. 길게 끌지 말고 짧게 뚝 떨어뜨리며 목을 막아 끝내세요.",
+ "5-0":"nặng을 ngang처럼 말했어요. 낮게 뚝 떨어뜨리세요.",
+ "5-3":"nặng을 hỏi처럼 말했어요. 다시 올라오지 말고 짧게 끝내세요.",
+ "0-1":"ngang을 huyền처럼 말했어요. 말끝을 내리는 한국어 습관이에요. 끝까지 같은 높이로 유지하세요.",
+ "0-5":"ngang을 nặng처럼 말했어요. 끝을 내리거나 끊지 말고 평평하게 이어가세요.",
+ "0-2":"ngang을 sắc처럼 말했어요. 끝을 올리지 말고 평평하게 유지하세요.",
+ "0-3":"ngang을 hỏi처럼 말했어요. 중간에 내려가지 말고 평평하게 유지하세요."
+};
+const CONF_S={
+ "1-5":"huyền을 nặng처럼 말했어요. 남부 nặng은 낮게 내려갔다 살짝 올라와요. huyền은 다시 올라오지 말고 끝까지 부드럽게 내려가세요.",
+ "5-1":"nặng을 huyền처럼 말했어요. 낮게 내려간 뒤 끝에서 살짝 올리세요.",
+ "3-2":"hỏi·ngã를 sắc처럼 말했어요. 먼저 확실히 내려간 다음 높이 올리세요.",
+ "4-2":"hỏi·ngã를 sắc처럼 말했어요. 먼저 확실히 내려간 다음 높이 올리세요.",
+ "3-1":"hỏi·ngã를 huyền처럼 말했어요. 내려간 뒤 끝에서 처음보다 높이 올리세요.",
+ "4-1":"hỏi·ngã를 huyền처럼 말했어요. 내려간 뒤 끝에서 처음보다 높이 올리세요.",
+ "3-5":"hỏi·ngã를 nặng처럼 말했어요. 끝에서 더 높이, 처음보다 높게 올리세요.",
+ "4-5":"hỏi·ngã를 nặng처럼 말했어요. 끝에서 더 높이, 처음보다 높게 올리세요.",
+ "5-3":"nặng을 hỏi·ngã처럼 말했어요. 끝을 너무 높이 올리지 말고 낮은 데서 살짝만 올라오세요.",
+ "5-4":"nặng을 hỏi·ngã처럼 말했어요. 끝을 너무 높이 올리지 말고 낮은 데서 살짝만 올라오세요."
+};
+function confTip(tgt,det){
+  if(det===null||det===tgt) return "";
+  const k=tgt+"-"+det;
+  return (isSouth()&&CONF_S[k])||CONF[k]||"";
+}
+function renderToneTips(parts){
+  const box=$("rTips"); if(!box) return;
+  const rows=parts.filter(p=>p.A).map(p=>{
+    const checks=toneChecks(p), allOk=p.det===p.tgt&&checks.every(c=>c[0]);
+    return {p,checks,allOk};
+  });
+  if(!rows.length){ box.hidden=true; return; }
+  const everything=rows.every(r=>r.allOk);
+  box.hidden=false;
+  box.innerHTML=`<h3>${everything?"✓ 목표를 모두 채웠어요":"점수 올리기 팁"}</h3>`+rows.map(({p,checks,allOk})=>`
+    <div class="tipsyl"><div class="hd" style="color:var(${T(p.tgt).color})">${esc(p.syl)} · ${toneLabel(p.tgt)} ${allOk?"✓":""}</div>
+      ${checks.map(([ok,txt])=>`<div class="chk ${ok?"ok":"no"}"><span class="ic">${ok?"✓":"✗"}</span><span>${txt}</span></div>`).join("")}
+      ${confTip(p.tgt,p.det)?`<div class="conf">💡 ${confTip(p.tgt,p.det)}</div>`:""}
+      ${allOk?"":`<div class="tipact"><button data-say="${esc(p.syl)}">▶ ${esc(p.syl)} 원어민 듣기</button><button data-goitem="t${isSouth()&&p.tgt===4?3:p.tgt}">📋 ${toneLabel(p.tgt)} 연습하기</button></div>`}
+    </div>`).join("");
+}
+
+/* ---------- word recognition: what differs between what was heard and the target ---------- */
+function parseSyl(w){
+  const base=stripTone(w.normalize("NFC").toLowerCase().trim());
+  const ini=(base.match(/^(ngh|ng|nh|kh|gh|gi|th|tr|ch|ph|qu|[bcdđghklmnpqrstvx])/)||[""])[0];
+  let rest=base.slice(ini.length); if(ini==="gi"&&!/[aăâeêioôơuưy]/.test(rest)) rest="i"+rest;
+  const fin=(rest.match(/(ch|nh|ng|c|m|n|p|t)$/)||[""])[0];
+  return {w,base,ini,nuc:rest.slice(0,rest.length-fin.length),fin,tone:toneOf(w)};
+}
+const INI_ID={"đ":"c-đ","b":"c-b","c":"c-c","k":"c-c","q":"c-c","qu":"c-qu","ch":"c-ch","tr":"c-tr","d":"c-d","gi":"c-d","r":"c-r","g":"c-g","gh":"c-g","h":"c-h","kh":"c-kh","l":"c-l","m":"c-m","n":"c-n","ng":"c-ng","ngh":"c-ng","nh":"c-nh","ph":"c-ph","s":"c-sx","x":"c-sx","t":"c-t","th":"c-th","v":"c-v","p":"c-p"};
+const NUC_ALIAS={"ia":"ie","iê":"ie","yê":"ie","ya":"ie","ua":"uo","uô":"uo","ưa":"ưa","ươ":"ưa","yêu":"iêu","y":"i"};
+function nucId(n){ const k=NUC_ALIAS[n]||n; const cand=[(k.length>1?"vv-":"v-")+k,"v-"+k,"vv-"+k]; return cand.find(id=>CATALOG.some(c=>c.id===id))||null; }
+function finId(f,nuc){ if(!f) return null; if((f==="ng")&&/^(o|ô|u)$/.test(nuc)) return "f-ong"; if(f==="c"&&/^(o|ô|u)$/.test(nuc)) return "f-oc"; return CATALOG.some(c=>c.id==="f-"+f)?"f-"+f:null; }
+function itemHint(id){ const it=CATALOG.find(c=>c.id===id); if(!it) return ""; const v=itemView(it); return v.hint; }
+function srTips(word,heard){
+  const ts=word.trim().split(/\s+/), hs=heard.trim().split(/\s+/).filter(Boolean), out=[];
+  if(!hs.length) return out;
+  if(ts.length!==hs.length){
+    out.push({txt:`음절 수가 달라요: ${ts.length}음절인데 ${hs.length}음절(<b>${esc(heard)}</b>)로 들렸어요. 음절마다 또박또박, 사이를 아주 살짝 띄어 말해 보세요.`});
+    return out;
+  }
+  ts.forEach((tw,i)=>{
+    const a=parseSyl(tw), b=parseSyl(hs[i]);
+    if(a.base===b.base&&a.tone===b.tone) return;
+    const pre=`<b>${esc(tw)}</b> → <b>${esc(hs[i])}</b>: `;
+    if(a.tone!==b.tone&&!sameTone(a.tone,b.tone)) out.push({txt:pre+`성조가 ${toneLabel(b.tone)}처럼 들렸어요 (목표 ${toneLabel(a.tone)}). ${(confTip(a.tone,b.tone).replace(/^[^.]*말했어요\.\s*/,""))||T(a.tone).fix}`, id:"t"+(isSouth()&&a.tone===4?3:a.tone), say:tw});
+    if(a.ini!==b.ini){ const id=INI_ID[a.ini]; out.push({txt:pre+`첫소리가 <b>${esc(b.ini||"(없음)")}</b>처럼 들렸어요 (목표 <b>${esc(a.ini||"(없음)")}</b>). ${id?"요령: "+esc(itemHint(id)):""}`, id, say:tw}); }
+    if(a.nuc!==b.nuc){ const id=nucId(a.nuc); out.push({txt:pre+`모음이 <b>${esc(b.nuc)}</b>처럼 들렸어요 (목표 <b>${esc(a.nuc)}</b>). ${id?"요령: "+esc(itemHint(id)):""}`, id, say:tw}); }
+    if(a.fin!==b.fin){ const id=finId(a.fin,a.nuc); out.push({txt:pre+`받침이 <b>${esc(b.fin?"-"+b.fin:"(없음)")}</b>처럼 들렸어요 (목표 <b>${esc(a.fin?"-"+a.fin:"(없음)")}</b>). ${id?"요령: "+esc(itemHint(id)):a.fin?"":"받침 없이 모음으로 끝내세요."}`, id, say:tw}); }
+  });
+  return out;
+}
+function renderSrTips(word,heard){
+  const tips=srTips(word,heard); if(!tips.length) return "";
+  return `<div class="srtips"><b>고칠 점</b>${tips.map(t=>`<div class="srtip"><span>${t.txt}</span>${(t.say||t.id)?`<div class="tipact">${t.say?`<button data-say="${esc(t.say)}">▶ 원어민 듣기</button>`:""}${t.id?`<button data-goitem="${t.id}">📋 이 발음 연습하기</button>`:""}</div>`:""}</div>`).join("")}
+    <span class="hm">음성인식은 문맥으로 짐작하기도 해서 참고용이에요. 성조는 ‘녹음 시작’ 채점으로 다시 확인해 보세요.</span></div>`;
+}
+function fixFor(p){
+  return p.checked ? (p.tgt===2?"-p·-t·-c로 끝나는 음절의 sắc는 짧게 끊겨요. 높은 음에서 짧고 날카롭게 살짝 올리며 끊으세요.":"-p·-t·-c로 끝나는 음절의 nặng은 낮게 뚝 떨어뜨리며 짧게 끊으세요.") : T(p.tgt).fix;
+}
+function score(){
+  const sylls=target.trim().split(/\s+/), n=sylls.length;
+  $("res").hidden=false;
+  const parts = n===1 ? [judgeSyl(analyze(frames),sylls[0])]
+    : ((segmentSyllables(frames,n)||[]).map((sg,i)=>judgeSyl(analyzeSpan(sg),sylls[i])));
+  if(!parts.length||parts.every(p=>!p.A)){
+    mineScore=null; $("rScore").textContent="–"; $("rScore").style.color=css("--muted");
+    $("rLabel").textContent="목소리가 잘 안 들렸어요";
+    $("rFb").textContent="조금 더 크게, 모음을 길게 끌어서 다시 녹음해보세요."; $("rStats").textContent="";
+    $("rTips").hidden=true; drawGraph(sylls.map(w=>({A:null,tgt:toneOf(w),syl:w}))); return;
+  }
+  const s=Math.max(5,Math.min(100,Math.round(parts.reduce((a,p)=>a+p.s,0)/parts.length)));
+  const ok=parts.every(p=>p.A&&p.det===p.tgt);
   const col = s>=80?"--good":s>=55?"--warn":"--bad";
   $("rScore").textContent=s; $("rScore").style.color=css(col); mineScore=s;
-  $("rLabel").textContent = det===tgt ? `${toneLabel(tgt)} 성조로 들려요` : `${toneLabel(det)}처럼 들려요 (목표: ${toneLabel(tgt)})`;
-  const fixTxt = checked ? (tgt===2?"-p·-t·-c로 끝나는 단어의 sắc는 짧게 끊겨요. 높은 음에서 짧고 날카롭게 살짝 올리며 끊으세요.":"-p·-t·-c로 끝나는 단어의 nặng은 낮게 뚝 떨어뜨리며 짧게 끊으세요.") : T(tgt).fix;
+  if(n===1){ const p=parts[0]; $("rLabel").textContent = p.det===p.tgt ? `${toneLabel(p.tgt)} 성조로 들려요` : `${toneLabel(p.det)}처럼 들려요 (목표: ${toneLabel(p.tgt)})`; }
+  else $("rLabel").textContent = parts.map(p=>`${p.syl} ${!p.A?"?":p.det===p.tgt?toneLabel(p.tgt)+" ✓":toneLabel(p.det)+" ✗"}`).join(" · ");
+  const bad=parts.find(p=>!p.A||p.det!==p.tgt);
   const noiseLv=Math.max(...frames.map(f=>f.noise||0)), loud=peakRms>0&&noiseLv>0&&peakRms/noiseLv<8;
-  $("rFb").textContent = (det===tgt ? (s>=90?"아주 좋아요! 이 느낌을 기억하세요. ":"좋아요. 그래프 모양을 목표에 더 가깝게 다듬어 보세요. ")+fixTxt : fixTxt)
-    + (checked?" (받침 -p·-t·-c 단어는 오르내림 방향으로만 채점해요.)":"")
+  $("rFb").textContent = (!bad ? (s>=90?"아주 좋아요! 이 느낌을 기억하세요. ":"좋아요. 그래프 모양을 목표에 더 가깝게 다듬어 보세요. ")+(n===1?fixFor(parts[0]):"")
+      : (n>1?`‘${bad.syl}’(목표 ${toneLabel(bad.tgt)}): `:"")+(bad.A?fixFor(bad):"이 음절 소리가 잘 안 잡혔어요. 음절 사이를 아주 살짝 띄어 말해 보세요."))
+    + (n>1?" (여러 음절은 음절마다 따로 채점해요.)":"")
+    + (parts.some(p=>p.checked)?" (받침 -p·-t·-c 음절은 오르내림 방향으로만 채점해요.)":"")
     + (isSouth()?" [남부 기준 채점]":"")
     + (loud?" ⚠ 주변 소음이 커서 결과가 부정확할 수 있어요. 조용한 곳에서 다시 해보세요.":"");
-  const r=A.rise; $("rStats").textContent=`음높이 변화 ${r>=0?"+":""}${r.toFixed(1)}반음 · 길이 ${A.dur.toFixed(2)}초${A.dip>1?` · 중간 하강 ${A.dip.toFixed(1)}반음`:""}${A.brk?" · 목 끊김 있음":""}`;
-  drawGraph(A,tgt);
-  addHist(target,s,det===tgt);
+  if(n===1){ const A=parts[0].A, r=A.rise; $("rStats").textContent=`음높이 변화 ${r>=0?"+":""}${r.toFixed(1)}반음 · 길이 ${A.dur.toFixed(2)}초${A.dip>1?` · 중간 하강 ${A.dip.toFixed(1)}반음`:""}${A.brk?" · 목 끊김 있음":""}`; }
+  else $("rStats").textContent=parts.map(p=>`${p.syl} ${p.A?(p.A.rise>=0?"+":"")+p.A.rise.toFixed(1)+"반음 · "+p.A.dur.toFixed(2)+"초":"–"}`).join("  |  ");
+  drawGraph(parts.map(p=>({A:p.A,tgt:p.tgt,syl:p.syl})));
+  renderToneTips(parts);
+  addHist(target,s,ok);
 }
-function drawGraph(A,tgt){
+function drawGraph(parts){
   const cv=$("graph"), dpr=window.devicePixelRatio||1, W=cv.clientWidth||320, H=cv.clientHeight||180;
   cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
   g.clearRect(0,0,W,H);
-  const pad=28, lo=-9, hi=9, X=u=>pad+u*(W-pad-12), Y=st=>10+(hi-Math.max(lo,Math.min(hi,st)))/(hi-lo)*(H-30);
+  const n=parts.length, top=n>1?16:0;
+  const pad=28, lo=-9, hi=9, X=u=>pad+u*(W-pad-12), Y=st=>10+top+(hi-Math.max(lo,Math.min(hi,st)))/(hi-lo)*(H-30-top);
   g.font="11px "+css("--f-body"); g.fillStyle=css("--muted"); g.strokeStyle=css("--line"); g.lineWidth=1;
   [[6,"높음"],[0,"시작"],[-6,"낮음"]].forEach(([v,l])=>{g.beginPath();g.setLineDash(v===0?[4,4]:[]);g.moveTo(pad,Y(v));g.lineTo(W-12,Y(v));g.stroke();g.fillText(l,2,Y(v)+4);});
   g.setLineDash([]);
   g.fillText("시간 →",W-52,H-4);
-  // reference
-  const Tg=T(tgt); $("lgRef").style.background=css(Tg.color);
-  g.strokeStyle=css(Tg.color); g.globalAlpha=.55; g.lineWidth=6; g.lineCap="round"; g.lineJoin="round";
-  const scaleX = A ? 1 : 1;
-  g.beginPath(); let pen=false;
-  Tg.ref.forEach(p=>{ if(!p){pen=false;return;} const x=X(p[0]*scaleX),y=Y(p[1]); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
-  g.stroke(); g.globalAlpha=1;
-  if(!A) return;
-  // user
-  g.strokeStyle=css("--fg"); g.lineWidth=2.5; g.beginPath(); pen=false;
-  const span=(A.tE-A.tS)||1;
-  // stretch user's time to 0..1 except nặng (keep short look relative to 0.6s)
-  A.pts.forEach(p=>{ if(p.st===null){pen=false;return;} const u=(p.t-A.tS)/span; const x=X(u),y=Y(p.st); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
-  g.stroke();
+  $("lgRef").style.background=css(T(parts[0].tgt).color);
+  const gapU=n>1?0.05:0, w=(1-gapU*(n-1))/n;
+  parts.forEach((pt,i)=>{
+    const u0=i*(w+gapU), XX=u=>X(u0+u*w), Tg=T(pt.tgt);
+    if(n>1){
+      g.fillStyle=css(Tg.color); g.font="600 12px "+css("--f-viet"); g.fillText(pt.syl||"",XX(0),12);
+      if(i>0){ g.strokeStyle=css("--line"); g.lineWidth=1; g.setLineDash([2,3]); g.beginPath(); g.moveTo(X(u0-gapU/2),top+4); g.lineTo(X(u0-gapU/2),H-18); g.stroke(); g.setLineDash([]); }
+    }
+    // reference shape for this syllable
+    g.strokeStyle=css(Tg.color); g.globalAlpha=.55; g.lineWidth=6; g.lineCap="round"; g.lineJoin="round";
+    g.beginPath(); let pen=false;
+    Tg.ref.forEach(p=>{ if(!p){pen=false;return;} const x=XX(p[0]),y=Y(p[1]); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
+    g.stroke(); g.globalAlpha=1;
+    const A=pt.A; if(!A) return;
+    // user's contour, stretched over this syllable's slot
+    g.strokeStyle=css("--fg"); g.lineWidth=2.5; g.beginPath(); pen=false;
+    const span=(A.tE-A.tS)||1;
+    A.pts.forEach(p=>{ if(p.st===null){pen=false;return;} const x=XX((p.t-A.tS)/span),y=Y(p.st); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
+    g.stroke();
+  });
 }
 
 /* ---------- history (saved on this device) ---------- */
@@ -1150,24 +1380,112 @@ $("clrYes").addEventListener("click",()=>{hist=[];saveHist();$("clrConfirm").hid
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR){$("srBtn").disabled=true;$("srBtn").textContent="🗣 단어 인식 (이 브라우저는 지원 안 함)";}
 const norm=s=>s.toLowerCase().normalize("NFC").replace(/[.,!?¿¡"']/g,"").trim();
+const isAndroid=/Android/i.test(navigator.userAgent);
+try{ const v=localStorage.getItem("vpa.srrec"); if(v==="off"||(!v&&isAndroid)) $("srRecChk").checked=false; }catch(e){ if(isAndroid) $("srRecChk").checked=false; }
+$("srRecChk").addEventListener("change",e=>{ try{localStorage.setItem("vpa.srrec",e.target.checked?"on":"off");}catch(err){} });
+// record the voice while the browser's recognizer listens (some phones can't share the microphone: then we say so)
+function startSideRecording(){
+  if(!navigator.mediaDevices||!window.MediaRecorder) return Promise.resolve(null);
+  return navigator.mediaDevices.getUserMedia({audio:true}).then(st=>{
+    const rec=new MediaRecorder(st), ch=[];
+    rec.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
+    const done=new Promise(res=>{ rec.onstop=()=>{ st.getTracks().forEach(t=>t.stop()); res(new Blob(ch,{type:rec.mimeType||"audio/webm"})); }; });
+    rec.start(); return {stream:st,stop:()=>{ if(rec.state!=="inactive") rec.stop(); return done; }};
+  }).catch(()=>null);
+}
+async function blobIsSilent(blob){
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const b=await decode(await blob.arrayBuffer()); const d=b.getChannelData(0);
+    let m=0; for(let i=0;i<d.length;i++) m=Math.max(m,Math.abs(d[i])); return m<0.01; }catch(e){ return false; }
+}
+// ---- word recognition with visible progress: preparing → listening → processing → result
+let srRun=null;
+function srShow(stage,cls,sub){
+  $("srStat").hidden=false; $("srStage").textContent=stage; $("srDot").className="srdot "+(cls||""); $("srSub").textContent=sub||"";
+}
 $("srBtn").addEventListener("click",()=>{
   if(!SR||recording) return;
+  if(srRun){ srRun.press(); return; }            // second tap: finish speaking / cancel
   if(synth) synth.cancel();
+  const word=target, wantRec=$("srRecChk").checked;
   const r=new SR(); r.lang="vi-VN"; r.interimResults=false; r.maxAlternatives=5;
-  const out=$("srOut"); out.hidden=false; out.textContent="듣고 있어요… ‘"+target+"’라고 말해보세요.";
-  $("srBtn").disabled=true;
+  const out=$("srOut"); out.hidden=true; out.innerHTML="";
+  let timedOut=false, phase="prep", t0=Date.now(), tPhase=Date.now(), side=null, sideStarting=null, tag="sr", errCode="", gotResult=false, meterRaf=0, slowShown=false;
+  const btn=$("srBtn");
+  const setBtn=()=>{ btn.textContent = phase==="listen"?"■ 다 말했어요 (인식하기)" : phase==="work"?"✕ 취소" : "✕ 취소"; };
+  const tick=setInterval(()=>{
+    const el=((Date.now()-tPhase)/1000).toFixed(1);
+    $("srTime").textContent = phase==="listen"?`듣는 중 ${el}초`: phase==="work"?`처리 중 ${el}초`: `${el}초`;
+    if(phase==="prep"&&Date.now()-tPhase>4000&&!$("srSub").textContent) $("srSub").textContent="마이크가 늦게 열리고 있어요. 그대로 말해 보세요. 계속 이러면 ‘취소’ 후 다시 눌러 주세요.";
+    if(phase==="prep"&&Date.now()-tPhase>12000){ try{r.abort();}catch(e){} }
+    if(phase==="listen"&&Date.now()-tPhase>8000){ try{r.stop();}catch(e){} }   // stop listening after 8 s
+    if(phase==="work"&&!slowShown&&Date.now()-tPhase>5000){ slowShown=true; $("srSub").textContent="응답이 늦어요. 단어 인식은 인터넷으로 처리돼요. 연결을 확인하거나 ‘취소’ 후 다시 해보세요."; }
+    if(phase==="work"&&Date.now()-tPhase>10000){ timedOut=true; try{r.abort();}catch(e){} }
+  },100);
+  const toWork=()=>{ if(phase==="work") return; phase="work"; tPhase=Date.now(); setBtn(); cancelAnimationFrame(meterRaf); $("srMeterBox").hidden=true;
+    srShow("인식 처리 중…","work","말한 소리를 인식하고 있어요. 보통 1~3초 걸려요."); };
+  srRun={press:()=>{ if(phase==="listen"){ try{r.stop();}catch(e){} toWork(); } else { try{r.abort();}catch(e){} } }};
+  srShow("마이크 준비 중…","",""); setBtn();
+
+  const startSide=()=>{ if(!wantRec||sideStarting) return; sideStarting=startSideRecording().then(x=>{ side=x;
+      if(x&&phase==="listen") startMeter(x.stream);
+      if(phase==="listen") $("srSub").textContent = x?"● 내 목소리도 녹음하고 있어요.":"이 휴대폰에서는 단어 인식 중에 녹음을 같이 할 수 없어요. 인식만 진행해요."; }); };
+  const startMeter=st=>{ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const an=actx.createAnalyser(); an.fftSize=1024; actx.createMediaStreamSource(st).connect(an);
+      const b=new Float32Array(an.fftSize); $("srMeterBox").hidden=false;
+      const loop=()=>{ an.getFloatTimeDomainData(b); let e=0; for(const v of b) e+=v*v; $("srMeter").style.width=Math.min(100,Math.sqrt(e/b.length)*600)+"%"; meterRaf=requestAnimationFrame(loop); }; loop(); }catch(e){} };
+
+  r.onaudiostart=()=>{ phase="listen"; tPhase=Date.now(); setBtn();
+    srShow(`듣는 중 — ‘${word}’라고 말하세요`,"listen", wantRec?"녹음 준비 중…":"다 말했으면 버튼을 눌러도 되고, 잠시 조용하면 자동으로 넘어가요.");
+    startSide(); };
+  r.onspeechstart=()=>{ if(phase==="prep"){ phase="listen"; tPhase=Date.now(); setBtn(); srShow("말소리가 들려요…","listen",""); startSide(); } else if(phase==="listen") $("srStage").textContent="말소리가 들려요…"; };
+  r.onspeechend=()=>toWork();
+  r.onaudioend=()=>{ if(phase==="listen") toWork(); };
+  let ended=false;
   r.onresult=e=>{
-    const alts=[...e.results[0]].map(a=>norm(a.transcript)); const tg=norm(target);
+    if(ended) return;
+    gotResult=true;
+    const alts=[...e.results[0]].map(a=>norm(a.transcript)); const tg=norm(word);
     const hitTop=alts[0]===tg||alts[0].split(" ").includes(tg)||alts[0].includes(tg);
     const hitAny=alts.some(a=>a===tg||a.includes(tg));
-    out.innerHTML = hitTop ? `✓ 정확하게 <span class="w">${target}</span>(으)로 알아들었어요.`
-      : hitAny ? `◐ 후보 중에는 <span class="w">${target}</span>이(가) 있지만, 가장 먼저 <span class="w">${alts[0]}</span>(으)로 들렸어요.`
-      : `✗ <span class="w">${alts[0]||"?"}</span>(으)로 들렸어요. 성조와 모음을 다시 확인해보세요.`;
-    addHist(target, hitTop?100:hitAny?50:0, hitTop, "sr");
+    tag = hitTop?"sr-ok":hitAny?"sr-near":"sr-miss";
+    out.hidden=false;
+    out.innerHTML = hitTop ? `✓ 정확하게 <span class="w">${esc(word)}</span>(으)로 알아들었어요.`
+      : hitAny ? `◐ 후보 중에는 <span class="w">${esc(word)}</span>이(가) 있지만, 가장 먼저 <span class="w">${esc(alts[0])}</span>(으)로 들렸어요.`
+      : `✗ <span class="w">${esc(alts[0]||"?")}</span>(으)로 들렸어요.`;
+    if(!hitTop) out.innerHTML+=renderSrTips(word,alts[0]||"");
+    addHist(word, hitTop?100:hitAny?50:0, hitTop, "sr");
   };
-  r.onerror=e=>{out.textContent = e.error==="not-allowed"?"마이크 권한이 필요해요.": e.error==="no-speech"?"소리가 들리지 않았어요. 다시 눌러 말해보세요.": e.error==="network"?"음성인식은 인터넷 연결이 필요해요.":"인식하지 못했어요 ("+e.error+").";};
-  r.onend=()=>{$("srBtn").disabled=!SR;};
-  try{r.start();}catch(e){out.textContent="음성인식을 시작하지 못했어요."; $("srBtn").disabled=false;}
+  r.onerror=e=>{ errCode=e.error; };
+  r.onend=async()=>{
+    if(ended) return; ended=true;
+    clearInterval(tick); $("srTime").textContent=""; cancelAnimationFrame(meterRaf); $("srMeterBox").hidden=true; srRun=null;
+    btn.textContent="🗣 단어 인식으로 확인"; btn.disabled=true;
+    if(sideStarting) await sideStarting;
+    const took=((Date.now()-t0)/1000).toFixed(1);
+    if(gotResult) srShow(`인식 완료 (${took}초)`,"done","");
+    else if(errCode==="aborted"&&timedOut) srShow("응답이 없어서 멈췄어요","fail", side?"녹음과 동시에 하면 이 휴대폰에서는 인식이 안 될 수 있어요. ‘내 목소리도 녹음하기’를 끄고 다시 해보세요.":"인터넷 연결을 확인하고 다시 해보세요.");
+    else if(errCode==="aborted") srShow("취소했어요","","");
+    else if(errCode==="not-allowed"||errCode==="service-not-allowed") srShow("마이크 권한이 필요해요","fail","브라우저 주소창 옆 설정에서 마이크를 허용해 주세요.");
+    else if(errCode==="no-speech") srShow("소리가 들리지 않았어요","fail","버튼을 누르고 ‘듣는 중’이 나온 뒤에 말해 주세요.");
+    else if(errCode==="network") srShow(side?"인식에 실패했어요":"인터넷 연결이 필요해요","fail", side?"녹음과 동시에 하면 이 휴대폰에서는 인식 서버로 소리가 가지 않을 수 있어요. ‘내 목소리도 녹음하기’를 끄고 다시 해보세요.":"단어 인식은 Google 서버에서 처리돼요. 인터넷 연결을 확인해 주세요.");
+    else if(errCode==="audio-capture") srShow("마이크를 쓸 수 없었어요","fail", wantRec?"이 휴대폰은 녹음과 인식을 동시에 못 해요. ‘내 목소리도 녹음하기’를 끄고 다시 해보세요.":"다른 앱이 마이크를 쓰고 있는지 확인해 주세요.");
+    else if(errCode) srShow("인식하지 못했어요","fail","오류: "+errCode);
+    else srShow("인식 결과가 없어요","fail", side?"녹음과 동시에 하면 인식이 안 될 수 있어요. ‘내 목소리도 녹음하기’를 끄고 다시 해보세요.":"조금 더 크고 또박또박 말해서 다시 해보세요.");
+    // the parallel recording
+    if(sideStarting) await sideStarting;
+    btn.disabled=!SR;
+    if(!wantRec) return;
+    if(!side){ $("srSub").textContent=($("srSub").textContent?$("srSub").textContent+" ":"")+"녹음: 이 휴대폰에서는 단어 인식 중에 녹음을 함께 할 수 없어요. 녹음은 ‘녹음 시작’으로 따로 해 주세요."; return; }
+    const blob=await side.stop();
+    if(blob.size<1000||await blobIsSilent(blob)){ $("srSub").textContent=($("srSub").textContent?$("srSub").textContent+" ":"")+"녹음: 빈 소리만 저장돼서 버렸어요. 이 휴대폰은 단어 인식이 마이크를 혼자 써요. 녹음은 ‘녹음 시작’으로 따로 해 주세요."; return; }
+    if(target!==word) return;
+    if(mineURL) URL.revokeObjectURL(mineURL);
+    mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=word; mineTime=Date.now(); mineScore=null; mineTag=gotResult?tag:"rec";
+    $("mineBtn").disabled=false; $("dlBtn").disabled=false;
+    $("srSub").textContent=($("srSub").textContent?$("srSub").textContent+" ":"")+"🎙 녹음 저장됨: ‘▶ 내 녹음’으로 듣거나 ‘⬇ 내 녹음 저장’으로 받으세요.";
+  };
+  try{ r.start(); }catch(e){ clearInterval(tick); srRun=null; btn.textContent="🗣 단어 인식으로 확인"; srShow("음성인식을 시작하지 못했어요","fail",""); return; }
+  // some phones never fire onaudiostart: start the recording shortly after anyway
+  setTimeout(()=>{ if(srRun&&phase!=="work") startSide(); },700);
 });
 /* ---------- full pronunciation catalog ---------- */
 const CAT_NAME={tone:"성조",v:"단모음",vv:"이중·삼중모음",c:"첫소리 자음",f:"받침"};
