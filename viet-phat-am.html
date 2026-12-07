@@ -1205,6 +1205,12 @@ function srTips(word,heard){
     const a=parseSyl(tw), b=parseSyl(hs[i]);
     if(a.base===b.base&&a.tone===b.tone) return;
     const pre=`<b>${esc(tw)}</b> → <b>${esc(hs[i])}</b>: `;
+    // three or more parts differ: the recognizer most likely guessed a different (common) word, so itemised tips would mislead
+    const nDiff=[a.tone!==b.tone&&!sameTone(a.tone,b.tone),a.ini!==b.ini,a.nuc!==b.nuc,a.fin!==b.fin].filter(Boolean).length;
+    if(nDiff>=3){
+      out.push({txt:pre+`성조·자음·모음이 거의 다 다르게 나왔어요. 이런 경우는 발음이 틀렸다기보다, 인식기가 <b>${esc(hs[i])}</b> 같은 <b>자주 쓰는 다른 단어로 짐작</b>했을 가능성이 커요. ‘녹음 시작’ 채점 점수가 높다면 성조는 괜찮은 거예요.`+(ts.length===1?` 한 음절 단어는 특히 이렇게 잘 틀려요. 앞뒤에 말을 붙여(예: <b>cái ${esc(tw)}</b>) 단어 등록 후 확인해 보세요.`:""), say:tw});
+      return;
+    }
     if(a.tone!==b.tone&&!sameTone(a.tone,b.tone)) out.push({txt:pre+`성조가 ${toneLabel(b.tone)}처럼 들렸어요 (목표 ${toneLabel(a.tone)}). ${(confTip(a.tone,b.tone).replace(/^[^.]*말했어요\.\s*/,""))||T(a.tone).fix}`, id:"t"+(isSouth()&&a.tone===4?3:a.tone), say:tw});
     if(a.ini!==b.ini){ const id=INI_ID[a.ini]; out.push({txt:pre+`첫소리가 <b>${esc(b.ini||"(없음)")}</b>처럼 들렸어요 (목표 <b>${esc(a.ini||"(없음)")}</b>). ${id?"요령: "+esc(itemHint(id)):""}`, id, say:tw}); }
     if(a.nuc!==b.nuc){ const id=nucId(a.nuc); out.push({txt:pre+`모음이 <b>${esc(b.nuc)}</b>처럼 들렸어요 (목표 <b>${esc(a.nuc)}</b>). ${id?"요령: "+esc(itemHint(id)):""}`, id, say:tw}); }
