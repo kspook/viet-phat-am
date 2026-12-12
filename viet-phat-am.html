@@ -1036,6 +1036,12 @@ function segmentSyllables(fr,n){
     if(v.length>4*cut){ v=v.slice(i>0?cut:0, i<segs.length-1?v.length-cut:v.length); } return v; });
 }
 function analyzeSpan(span){
+  // drop short voiced fragments (1-2 frames) cut off from the main voiced run: nasal onsets like ng-, clicks, octave slips
+  { const runs=[]; let cur=[]; span.forEach((f,i)=>{ if(f.f) cur.push(i); else if(cur.length){runs.push(cur);cur=[];} }); if(cur.length) runs.push(cur);
+    if(runs.length>1){ const main=runs.reduce((a,b)=>b.length>a.length?b:a), keep=new Set();
+      runs.forEach(r=>{ if(r===main||r.length>2) r.forEach(i=>keep.add(i)); });
+      span=span.map((f,i)=>f.f&&!keep.has(i)?{...f,f:null}:f);
+      const a=span.findIndex(f=>f.f), b=span.length-1-[...span].reverse().findIndex(f=>f.f); if(a>=0) span=span.slice(a,b+1); } }
   // convert to semitones, smooth, fix octave jumps
   const voiced=span.filter(f=>f.f);
   if(voiced.length<4) return null;
