@@ -147,6 +147,9 @@ canvas#graph{width:100%;height:180px;display:block;border-radius:10px;background
 .pcons b{font-family:var(--f-viet)}
 .pcons.on{color:var(--accent)}
 .tag.cc{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent)}
+.srbtns{display:flex;gap:8px;flex-wrap:wrap}
+.srbtns .ghost{flex:1 1 180px}
+.srbtns .ghost:disabled{opacity:.45;cursor:default}
 .srstat{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:.9rem}
 .srline{display:flex;align-items:center;gap:8px;font-weight:600}
 .srtime{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:400;font-size:.82rem}
@@ -352,7 +355,8 @@ select.sm{width:auto;font:600 .85rem var(--f-body);padding:5px 8px}
     </div>
 
     <div class="res" id="srBox">
-      <button class="ghost" id="srBtn">🗣 단어 인식으로 확인</button>
+      <div class="srbtns"><button class="ghost" id="srBtn">🗣 단어 인식으로 확인</button>
+        <button class="ghost" id="srMineBtn" disabled title="먼저 ‘녹음 시작’으로 녹음하세요">🔁 내 녹음으로 인식 (실험)</button></div>
       <div class="srstat" id="srStat" hidden>
         <div class="srline"><span class="srdot" id="srDot"></span><span id="srStage"></span><span class="srtime" id="srTime"></span></div>
         <div class="meter" id="srMeterBox" hidden><i id="srMeter"></i></div>
@@ -728,7 +732,7 @@ function setWord(w){
   $("pSouth").textContent=isSouth()&&sr.length?`남부 발음 ≈ ${w.split(" ").map(x=>southRead(x)||x).join(" ")}`:"";
   showConsAvail(w);
   if(typeof refreshRef==="function"&&$("refState")) refreshRef();
-  $("res").hidden=true; $("srOut").hidden=true; $("mineBtn").disabled=true; mineURL=null; $("dlBtn").disabled=true; mineBlob=null; $("rCons").hidden=true; if(!srRun&&$("srStat")) $("srStat").hidden=true;
+  $("res").hidden=true; $("srOut").hidden=true; $("mineBtn").disabled=true; mineURL=null; $("dlBtn").disabled=true; mineBlob=null; $("rCons").hidden=true; if($("srMineBtn")) $("srMineBtn").disabled=true; if(!srRun&&$("srStat")) $("srStat").hidden=true;
 }
 $("pWord").addEventListener("change",e=>setWord(e.target.value));
 $("refBtn").addEventListener("click",()=>speak(target));
@@ -805,7 +809,7 @@ async function startRec(){
   analyser=actx.createAnalyser(); analyser.fftSize=2048; srcNode.connect(analyser);
   chunks=[];
   try{mediaRec=new MediaRecorder(stream); mediaRec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-    mediaRec.onstop=()=>{const blob=new Blob(chunks,{type:mediaRec.mimeType||"audio/webm"}); if(mineURL)URL.revokeObjectURL(mineURL); mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=target; mineTime=Date.now(); mineTag=""; $("mineBtn").disabled=false; $("dlBtn").disabled=false; if(!$("res").hidden&&mineScore!==null) checkConsonant(blob,mineWord); else $("rCons").hidden=true;};
+    mediaRec.onstop=()=>{const blob=new Blob(chunks,{type:mediaRec.mimeType||"audio/webm"}); if(mineURL)URL.revokeObjectURL(mineURL); mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=target; mineTime=Date.now(); mineTag=""; $("mineBtn").disabled=false; $("dlBtn").disabled=false; if(SR&&!srRun) $("srMineBtn").disabled=false; if(!$("res").hidden&&mineScore!==null) checkConsonant(blob,mineWord); else $("rCons").hidden=true;};
     mediaRec.start();}catch(e){mediaRec=null;}
   frames=[]; t0=performance.now(); lastVoice=0; recording=true; noiseRms=[]; peakRms=0;
   $("recBtn").classList.add("on"); $("recTxt").textContent="녹음 중… 탭하면 정지";
@@ -1414,22 +1418,35 @@ let srRun=null;
 function srShow(stage,cls,sub){
   $("srStat").hidden=false; $("srStage").textContent=stage; $("srDot").className="srdot "+(cls||""); $("srSub").textContent=sub||"";
 }
-$("srBtn").addEventListener("click",()=>{
+$("srBtn").addEventListener("click",()=>runSR(false));
+$("srMineBtn").addEventListener("click",()=>runSR(true));
+// useMine: play the last recording through the speaker while the recognizer listens (one take for scoring, saving and recognition)
+function runSR(useMine){
   if(!SR||recording) return;
   if(srRun){ srRun.press(); return; }            // second tap: finish speaking / cancel
+  if(useMine&&!mineBlob) return;
   if(synth) synth.cancel();
-  const word=target, wantRec=$("srRecChk").checked;
+  const word=useMine?mineWord:target, wantRec=!useMine&&$("srRecChk").checked;
+  let player=null, playUrl=null;
+  const startPlayback=()=>{ if(!useMine||player) return;
+    playUrl=URL.createObjectURL(mineBlob); player=new Audio(playUrl); player.volume=1;
+    player.onended=()=>{ $("srSub").textContent="재생이 끝났어요. 인식하는 중이에요…"; setTimeout(()=>{ if(phase==="listen"){ try{r.stop();}catch(e){} toWork(); } },400); };
+    player.play().then(()=>srShow("🔊 내 녹음을 들려주는 중…","listen","휴대폰 소리를 크게 하고, 주변을 조용히 해 주세요. 인식기가 스피커 소리를 듣고 있어요."))
+      .catch(()=>{ srShow("녹음을 재생하지 못했어요","fail",""); try{r.abort();}catch(e){} });
+  };
   const r=new SR(); r.lang="vi-VN"; r.interimResults=false; r.maxAlternatives=5;
   const out=$("srOut"); out.hidden=true; out.innerHTML="";
   let timedOut=false, phase="prep", t0=Date.now(), tPhase=Date.now(), side=null, sideStarting=null, tag="sr", errCode="", gotResult=false, meterRaf=0, slowShown=false;
-  const btn=$("srBtn");
+  const btn=useMine?$("srMineBtn"):$("srBtn"), btnLabel=btn.textContent;
+  $(useMine?"srBtn":"srMineBtn").disabled=true;
   const setBtn=()=>{ btn.textContent = phase==="listen"?"■ 다 말했어요 (인식하기)" : phase==="work"?"✕ 취소" : "✕ 취소"; };
   const tick=setInterval(()=>{
     const el=((Date.now()-tPhase)/1000).toFixed(1);
     $("srTime").textContent = phase==="listen"?`듣는 중 ${el}초`: phase==="work"?`처리 중 ${el}초`: `${el}초`;
     if(phase==="prep"&&Date.now()-tPhase>4000&&!$("srSub").textContent) $("srSub").textContent="마이크가 늦게 열리고 있어요. 그대로 말해 보세요. 계속 이러면 ‘취소’ 후 다시 눌러 주세요.";
     if(phase==="prep"&&Date.now()-tPhase>12000){ try{r.abort();}catch(e){} }
-    if(phase==="listen"&&Date.now()-tPhase>8000){ try{r.stop();}catch(e){} }   // stop listening after 8 s
+    if(phase==="listen"&&!useMine&&Date.now()-tPhase>8000){ try{r.stop();}catch(e){} }   // stop listening after 8 s
+    if(phase==="listen"&&useMine&&Date.now()-tPhase>15000){ try{r.stop();}catch(e){} }
     if(phase==="work"&&!slowShown&&Date.now()-tPhase>5000){ slowShown=true; $("srSub").textContent="응답이 늦어요. 단어 인식은 인터넷으로 처리돼요. 연결을 확인하거나 ‘취소’ 후 다시 해보세요."; }
     if(phase==="work"&&Date.now()-tPhase>10000){ timedOut=true; try{r.abort();}catch(e){} }
   },100);
@@ -1446,9 +1463,10 @@ $("srBtn").addEventListener("click",()=>{
       const loop=()=>{ an.getFloatTimeDomainData(b); let e=0; for(const v of b) e+=v*v; $("srMeter").style.width=Math.min(100,Math.sqrt(e/b.length)*600)+"%"; meterRaf=requestAnimationFrame(loop); }; loop(); }catch(e){} };
 
   r.onaudiostart=()=>{ phase="listen"; tPhase=Date.now(); setBtn();
+    if(useMine){ srShow("인식기 준비됨…","listen",""); setTimeout(startPlayback,250); return; }
     srShow(`듣는 중 — ‘${word}’라고 말하세요`,"listen", wantRec?"녹음 준비 중…":"다 말했으면 버튼을 눌러도 되고, 잠시 조용하면 자동으로 넘어가요.");
     startSide(); };
-  r.onspeechstart=()=>{ if(phase==="prep"){ phase="listen"; tPhase=Date.now(); setBtn(); srShow("말소리가 들려요…","listen",""); startSide(); } else if(phase==="listen") $("srStage").textContent="말소리가 들려요…"; };
+  r.onspeechstart=()=>{ if(useMine) return; if(phase==="prep"){ phase="listen"; tPhase=Date.now(); setBtn(); srShow("말소리가 들려요…","listen",""); startSide(); } else if(phase==="listen") $("srStage").textContent="말소리가 들려요…"; };
   r.onspeechend=()=>toWork();
   r.onaudioend=()=>{ if(phase==="listen") toWork(); };
   let ended=false;
@@ -1470,10 +1488,13 @@ $("srBtn").addEventListener("click",()=>{
   r.onend=async()=>{
     if(ended) return; ended=true;
     clearInterval(tick); $("srTime").textContent=""; cancelAnimationFrame(meterRaf); $("srMeterBox").hidden=true; srRun=null;
-    btn.textContent="🗣 단어 인식으로 확인"; btn.disabled=true;
+    btn.textContent=btnLabel; btn.disabled=true;
+    if(player){ player.pause(); URL.revokeObjectURL(playUrl); }
+    $("srBtn").disabled=!SR; $("srMineBtn").disabled=!SR||!mineBlob;
     if(sideStarting) await sideStarting;
     const took=((Date.now()-t0)/1000).toFixed(1);
-    if(gotResult) srShow(`인식 완료 (${took}초)`,"done","");
+    if(gotResult) srShow(`인식 완료 (${took}초)`,"done", useMine?"내 녹음을 스피커로 들려준 결과예요. 스피커 소리라 실제보다 조금 덜 정확할 수 있어요.":"");
+    else if(useMine&&!errCode) srShow("인식 결과가 없어요","fail","스피커 소리를 인식기가 듣지 못했어요. 소리를 키우거나, 휴대폰이 스피커 소리를 지워버리는 기종일 수 있어요.");
     else if(errCode==="aborted"&&timedOut) srShow("응답이 없어서 멈췄어요","fail", side?"녹음과 동시에 하면 이 휴대폰에서는 인식이 안 될 수 있어요. ‘내 목소리도 녹음하기’를 끄고 다시 해보세요.":"인터넷 연결을 확인하고 다시 해보세요.");
     else if(errCode==="aborted") srShow("취소했어요","","");
     else if(errCode==="not-allowed"||errCode==="service-not-allowed") srShow("마이크 권한이 필요해요","fail","브라우저 주소창 옆 설정에서 마이크를 허용해 주세요.");
@@ -1484,7 +1505,7 @@ $("srBtn").addEventListener("click",()=>{
     else srShow("인식 결과가 없어요","fail", side?"녹음과 동시에 하면 인식이 안 될 수 있어요. ‘내 목소리도 녹음하기’를 끄고 다시 해보세요.":"조금 더 크고 또박또박 말해서 다시 해보세요.");
     // the parallel recording
     if(sideStarting) await sideStarting;
-    btn.disabled=!SR;
+    btn.disabled=!SR||(useMine&&!mineBlob);
     if(!wantRec) return;
     if(!side){ $("srSub").textContent=($("srSub").textContent?$("srSub").textContent+" ":"")+"녹음: 이 휴대폰에서는 단어 인식 중에 녹음을 함께 할 수 없어요. 녹음은 ‘녹음 시작’으로 따로 해 주세요."; return; }
     const blob=await side.stop();
@@ -1495,10 +1516,10 @@ $("srBtn").addEventListener("click",()=>{
     $("mineBtn").disabled=false; $("dlBtn").disabled=false;
     $("srSub").textContent=($("srSub").textContent?$("srSub").textContent+" ":"")+"🎙 녹음 저장됨: ‘▶ 내 녹음’으로 듣거나 ‘⬇ 내 녹음 저장’으로 받으세요.";
   };
-  try{ r.start(); }catch(e){ clearInterval(tick); srRun=null; btn.textContent="🗣 단어 인식으로 확인"; srShow("음성인식을 시작하지 못했어요","fail",""); return; }
-  // some phones never fire onaudiostart: start the recording shortly after anyway
-  setTimeout(()=>{ if(srRun&&phase!=="work") startSide(); },700);
-});
+  try{ r.start(); }catch(e){ clearInterval(tick); srRun=null; btn.textContent=btnLabel; $("srBtn").disabled=!SR; $("srMineBtn").disabled=!SR||!mineBlob; srShow("음성인식을 시작하지 못했어요","fail",""); return; }
+  // some phones never fire onaudiostart: start the recording / playback shortly after anyway
+  setTimeout(()=>{ if(srRun&&phase!=="work"){ if(useMine) startPlayback(); else startSide(); } },useMine?900:700);
+}
 /* ---------- full pronunciation catalog ---------- */
 const CAT_NAME={tone:"성조",v:"단모음",vv:"이중·삼중모음",c:"첫소리 자음",f:"받침"};
 // [id, cat, letters, hint, examples [[word, meaning]], korean difficulty 1-3, why]
