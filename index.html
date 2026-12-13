@@ -1428,11 +1428,29 @@ function runSR(useMine){
   if(synth) synth.cancel();
   const word=useMine?mineWord:target, wantRec=!useMine&&$("srRecChk").checked;
   let player=null, playUrl=null;
-  const startPlayback=()=>{ if(!useMine||player) return;
-    playUrl=URL.createObjectURL(mineBlob); player=new Audio(playUrl); player.volume=1;
-    player.onended=()=>{ $("srSub").textContent="재생이 끝났어요. 인식하는 중이에요…"; setTimeout(()=>{ if(phase==="listen"){ try{r.stop();}catch(e){} toWork(); } },400); };
-    player.play().then(()=>srShow("🔊 내 녹음을 들려주는 중…","listen","휴대폰 소리를 크게 하고, 주변을 조용히 해 주세요. 인식기가 스피커 소리를 듣고 있어요."))
-      .catch(()=>{ srShow("녹음을 재생하지 못했어요","fail",""); try{r.abort();}catch(e){} });
+  const startPlayback=async()=>{ if(!useMine||player) return;
+    player={pause(){}};                                   // claim the slot right away (called from two places)
+    const ended=()=>{ $("srSub").textContent="재생이 끝났어요. 인식하는 중이에요…"; setTimeout(()=>{ if(phase==="listen"){ try{r.stop();}catch(e){} toWork(); } },400); };
+    const playing=(gainTxt)=>srShow("🔊 내 녹음을 들려주는 중…","listen",`휴대폰 소리를 크게 하고, 주변을 조용히 해 주세요. 인식기가 스피커 소리를 듣고 있어요.${gainTxt}`);
+    // boost quiet takes and cut the silence around the word, so the recognizer hears it clearly through the speaker
+    try{
+      actx=actx||new (window.AudioContext||window.webkitAudioContext)(); await actx.resume();
+      const buf=await decode(await mineBlob.arrayBuffer()), sr=buf.sampleRate, n=buf.length, x=new Float32Array(n);
+      for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c); for(let i=0;i<n;i++) x[i]+=d[i]/buf.numberOfChannels;}
+      let pk=0; for(let i=0;i<n;i++) pk=Math.max(pk,Math.abs(x[i]));
+      if(pk<1e-3) throw new Error("silent");
+      const hop=Math.round(sr*0.02); let a=-1,b=-1;
+      for(let i=0;i+hop<=n;i+=hop){ let e=0; for(let k=i;k<i+hop;k++) e=Math.max(e,Math.abs(x[k])); if(e>pk*0.12){ if(a<0) a=i; b=i+hop; } }
+      a=Math.max(0,a-Math.round(sr*0.3)); b=Math.min(n,b+Math.round(sr*0.35));
+      const g=Math.min(10,0.9/pk), out=actx.createBuffer(1,b-a,sr), o=out.getChannelData(0);
+      for(let i=a;i<b;i++) o[i-a]=Math.max(-1,Math.min(1,x[i]*g));
+      const src=actx.createBufferSource(); src.buffer=out; src.connect(actx.destination);
+      src.onended=ended; player={pause(){ try{src.onended=null; src.stop();}catch(e){} }};
+      src.start(); playing(g>1.3?` (작은 소리를 ${g.toFixed(1)}배로 키워서 들려줘요)`:"");
+    }catch(e){
+      playUrl=URL.createObjectURL(mineBlob); const au=new Audio(playUrl); au.volume=1; au.onended=ended; player=au;
+      au.play().then(()=>playing("")).catch(()=>{ srShow("녹음을 재생하지 못했어요","fail",""); try{r.abort();}catch(err){} });
+    }
   };
   const r=new SR(); r.lang="vi-VN"; r.interimResults=false; r.maxAlternatives=5;
   const out=$("srOut"); out.hidden=true; out.innerHTML="";
