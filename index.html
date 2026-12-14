@@ -1046,6 +1046,10 @@ function analyzeSpan(span){
       runs.forEach(r=>{ if(r===main||r.length>2) r.forEach(i=>keep.add(i)); });
       span=span.map((f,i)=>f.f&&!keep.has(i)?{...f,f:null}:f);
       const a=span.findIndex(f=>f.f), b=span.length-1-[...span].reverse().findIndex(f=>f.f); if(a>=0) span=span.slice(a,b+1); } }
+  { const vi=span.map((f,i)=>f.f?i:-1).filter(i=>i>=0);
+    if(vi.length>=8){ const ref=median(vi.slice(3,7).map(i=>span[i].f));
+      for(let k=0;k<3;k++){ const i=vi[k]; if(Math.abs(12*Math.log2(span[i].f/ref))>2.5) span=span.map((f,j)=>j===i?{...f,f:null}:f); else break; }
+      const a=span.findIndex(f=>f.f); if(a>0) span=span.slice(a); } }
   // convert to semitones, smooth, fix octave jumps
   const voiced=span.filter(f=>f.f);
   if(voiced.length<4) return null;
@@ -1096,7 +1100,8 @@ function classifySouth(A){
 }
 const sameTone=(a,b)=>a===b||(isSouth()&&a>=3&&a<=4&&b>=3&&b<=4);
 const toneLabel=id=>isSouth()&&(id===3||id===4)?"hỏi·ngã":TONES[id].name;
-function judgeSyl(A,syl){
+function judgeSyl(A,syl,n){
+  if(A&&n>1) A={...A,dur:A.dur/0.7,durReal:A.dur};       // connected speech: about 70% of a word said alone
   const tgt=toneOf(syl);
   if(!A) return {syl,tgt,A:null,det:null,s:5,checked:false};
   let {fit,det}=isSouth()?classifySouth(A):classify(A), mx=Math.max(...fit);
@@ -1115,14 +1120,14 @@ function judgeSyl(A,syl){
 /* ---------- coaching: measured values vs targets, and what the confusion means ---------- */
 const fmtSt=x=>(x>=0?"+":"")+x.toFixed(1)+"반음";
 function toneChecks(p){
-  const A=p.A, t=p.tgt, S=isSouth(), c=[], r=A.rise, d=A.dur;
+  const A=p.A, t=p.tgt, S=isSouth(), c=[], r=A.rise, d=A.durReal??A.dur, k=A.durReal?0.7:1;   // k: length targets inside a phrase
   if(p.checked){
     if(t===2) c.push([r>=0.5,`끝 높이 ${fmtSt(r)} → +0.5반음 이상 (짧고 높게)`]);
     else c.push([r<=-1.5,`떨어진 폭 ${fmtSt(r)} → -1.5반음 이하로 뚝`]);
     return c;
   }
   if(t===0){ c.push([Math.abs(r)<=1.5,`처음과 끝 높이 차이 ${fmtSt(r)} → ±1.5반음 안`]); c.push([A.range<=2.5,`오르내림 폭 ${A.range.toFixed(1)}반음 → 2.5반음 이하`]); }
-  else if(t===1){ c.push([r<=-2,`내려간 폭 ${fmtSt(r)} → -2반음 이하`]); c.push([d>=0.3,`길이 ${d.toFixed(2)}초 → 0.3초 이상 길게 끌기`]); c.push([A.recov<=1.5,`끝에서 다시 올라간 폭 ${A.recov.toFixed(1)}반음 → 1.5반음 이하`]); }
+  else if(t===1){ c.push([r<=-2,`내려간 폭 ${fmtSt(r)} → -2반음 이하`]); c.push([d>=0.3*k,`길이 ${d.toFixed(2)}초 → ${(0.3*k).toFixed(2)}초 이상 길게 끌기`]); c.push([A.recov<=1.5,`끝에서 다시 올라간 폭 ${A.recov.toFixed(1)}반음 → 1.5반음 이하`]); }
   else if(t===2){ c.push([r>=2.5,`올라간 폭 ${fmtSt(r)} → +2.5반음 이상`]); c.push([A.dip<=1.5,`처음에 내려간 폭 ${A.dip.toFixed(1)}반음 → 1.5반음 이하`]); }
   else if(t===3||(t===4&&S)){
     c.push([A.dip>=1.5,`중간에 내려간 폭 ${A.dip.toFixed(1)}반음 → 1.5반음 이상`]);
@@ -1130,7 +1135,7 @@ function toneChecks(p){
     if(S) c.push([r>=-0.5,`끝 높이 ${fmtSt(r)} → 시작과 같거나 더 높게`]);
   }
   else if(t===4){ c.push([r>=2,`올라간 폭 ${fmtSt(r)} → +2반음 이상`]); c.push([!!A.brk,`중간 목 끊김 ${A.brk?"있음":"없음"} → 한 번 끊어야 해요`]); }
-  else if(t===5&&!S){ c.push([r<=-1.2,`떨어진 폭 ${fmtSt(r)} → -1.2반음 이하`]); c.push([d<=0.32||!!A.brk,`길이 ${d.toFixed(2)}초 → 0.3초 이하로 짧게 (또는 목을 막아 끊기)`]); }
+  else if(t===5&&!S){ c.push([r<=-1.2,`떨어진 폭 ${fmtSt(r)} → -1.2반음 이하`]); c.push([d<=0.32*k||!!A.brk,`길이 ${d.toFixed(2)}초 → ${(0.3*k).toFixed(2)}초 이하로 짧게 (또는 목을 막아 끊기)`]); }
   else if(t===5){ c.push([A.dip>=0.8,`낮게 내려간 폭 ${A.dip.toFixed(1)}반음 → 0.8반음 이상`]); c.push([A.recov>=1&&r<=1.5,`끝에서 살짝 올라옴 (${fmtSt(r)}) → 시작 근처까지만`]); }
   return c;
 }
@@ -1240,7 +1245,7 @@ function score(){
   const sylls=target.trim().split(/\s+/), n=sylls.length;
   $("res").hidden=false;
   const parts = n===1 ? [judgeSyl(analyze(frames),sylls[0])]
-    : ((segmentSyllables(frames,n)||[]).map((sg,i)=>judgeSyl(analyzeSpan(sg),sylls[i])));
+    : ((segmentSyllables(frames,n)||[]).map((sg,i)=>judgeSyl(analyzeSpan(sg),sylls[i],n)));
   if(!parts.length||parts.every(p=>!p.A)){
     mineScore=null; $("rScore").textContent="–"; $("rScore").style.color=css("--muted");
     $("rLabel").textContent="목소리가 잘 안 들렸어요";
@@ -1262,7 +1267,7 @@ function score(){
     + (isSouth()?" [남부 기준 채점]":"")
     + (loud?" ⚠ 주변 소음이 커서 결과가 부정확할 수 있어요. 조용한 곳에서 다시 해보세요.":"");
   if(n===1){ const A=parts[0].A, r=A.rise; $("rStats").textContent=`음높이 변화 ${r>=0?"+":""}${r.toFixed(1)}반음 · 길이 ${A.dur.toFixed(2)}초${A.dip>1?` · 중간 하강 ${A.dip.toFixed(1)}반음`:""}${A.brk?" · 목 끊김 있음":""}`; }
-  else $("rStats").textContent=parts.map(p=>`${p.syl} ${p.A?(p.A.rise>=0?"+":"")+p.A.rise.toFixed(1)+"반음 · "+p.A.dur.toFixed(2)+"초":"–"}`).join("  |  ");
+  else $("rStats").textContent=parts.map(p=>`${p.syl} ${p.A?(p.A.rise>=0?"+":"")+p.A.rise.toFixed(1)+"반음 · "+(p.A.durReal??p.A.dur).toFixed(2)+"초":"–"}`).join("  |  ");
   drawGraph(parts.map(p=>({A:p.A,tgt:p.tgt,syl:p.syl})));
   renderToneTips(parts);
   addHist(target,s,ok);
