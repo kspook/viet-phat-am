@@ -806,7 +806,10 @@ async function startRec(){
     msg(err&&err.name==="NotAllowedError"?"마이크 권한이 거부됐어요. 브라우저 주소창 옆 설정에서 마이크를 허용한 뒤 다시 눌러주세요.":"마이크를 열지 못했어요: "+(err&&err.message||err)); return;}
   actx=actx||new (window.AudioContext||window.webkitAudioContext)(); await actx.resume();
   srcNode=actx.createMediaStreamSource(stream);
-  analyser=actx.createAnalyser(); analyser.fftSize=2048; srcNode.connect(analyser);
+  analyser=actx.createAnalyser(); analyser.fftSize=2048;
+  // cut low rumble (cars, buses, wind, air conditioners) below the lowest speaking pitch before analysing
+  const hp=actx.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=85; hp.Q.value=0.7;
+  srcNode.connect(hp); hp.connect(analyser);
   chunks=[];
   try{mediaRec=new MediaRecorder(stream); mediaRec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     mediaRec.onstop=()=>{const blob=new Blob(chunks,{type:mediaRec.mimeType||"audio/webm"}); if(mineURL)URL.revokeObjectURL(mineURL); mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=target; mineTime=Date.now(); mineTag=""; $("mineBtn").disabled=false; $("dlBtn").disabled=false; if(SR&&!srRun) $("srMineBtn").disabled=false; if(!$("res").hidden&&mineScore!==null) checkConsonant(blob,mineWord); else $("rCons").hidden=true;};
@@ -989,7 +992,11 @@ $("dlBtn").addEventListener("click",async()=>{
 });
 
 function median(a){const s=[...a].sort((p,q)=>p-q);return s[s.length>>1];}
+// background level over the whole take (noise can grow after the first moments, e.g. in a bus)
+function noiseFloor(fr){ const r=fr.map(f=>f.rms||0).sort((a,b)=>a-b); return r.length?r[Math.floor(r.length*0.2)]:0; }
 function cleanFrames(fr){
+  // voice must stand clearly above the background of the whole take
+  const nf=noiseFloor(fr); if(nf>0.01) fr=fr.map(f=>f.f&&(f.rms||0)<nf*2?{...f,f:null}:f);
   // drop weak voiced frames (background noise)
   const pk=Math.max(0,...fr.filter(f=>f.f).map(f=>f.rms||0));
   if(pk>0){
@@ -1249,7 +1256,9 @@ function score(){
   if(!parts.length||parts.every(p=>!p.A)){
     mineScore=null; $("rScore").textContent="–"; $("rScore").style.color=css("--muted");
     $("rLabel").textContent="목소리가 잘 안 들렸어요";
-    $("rFb").textContent="조금 더 크게, 모음을 길게 끌어서 다시 녹음해보세요."; $("rStats").textContent="";
+    { const nf=noiseFloor(frames), pkAll=Math.max(0,...frames.map(f=>f.rms||0));
+      $("rFb").textContent = nf>0.01&&pkAll<nf*4 ? "⚠ 주변 소음이 목소리만큼 커서 음높이를 잴 수 없었어요. 차 안·버스·바람 부는 곳이라면 조용한 곳에서 다시 녹음해 주세요." : "조금 더 크게, 모음을 길게 끌어서 다시 녹음해보세요."; }
+    $("rStats").textContent="";
     $("rTips").hidden=true; drawGraph(sylls.map(w=>({A:null,tgt:toneOf(w),syl:w}))); return;
   }
   const s=Math.max(5,Math.min(100,Math.round(parts.reduce((a,p)=>a+p.s,0)/parts.length)));
@@ -1259,7 +1268,7 @@ function score(){
   if(n===1){ const p=parts[0]; $("rLabel").textContent = p.det===p.tgt ? `${toneLabel(p.tgt)} 성조로 들려요` : `${toneLabel(p.det)}처럼 들려요 (목표: ${toneLabel(p.tgt)})`; }
   else $("rLabel").textContent = parts.map(p=>`${p.syl} ${!p.A?"?":p.det===p.tgt?toneLabel(p.tgt)+" ✓":toneLabel(p.det)+" ✗"}`).join(" · ");
   const bad=parts.find(p=>!p.A||p.det!==p.tgt);
-  const noiseLv=Math.max(...frames.map(f=>f.noise||0)), loud=peakRms>0&&noiseLv>0&&peakRms/noiseLv<8;
+  const noiseLv=Math.max(noiseFloor(frames),...frames.map(f=>f.noise||0)), loud=peakRms>0&&noiseLv>0&&peakRms/noiseLv<8;
   $("rFb").textContent = (!bad ? (s>=90?"아주 좋아요! 이 느낌을 기억하세요. ":"좋아요. 그래프 모양을 목표에 더 가깝게 다듬어 보세요. ")+(n===1?fixFor(parts[0]):"")
       : (n>1?`‘${bad.syl}’(목표 ${toneLabel(bad.tgt)}): `:"")+(bad.A?fixFor(bad):"이 음절 소리가 잘 안 잡혔어요. 음절 사이를 아주 살짝 띄어 말해 보세요."))
     + (n>1?" (여러 음절은 음절마다 따로 채점해요.)":"")
