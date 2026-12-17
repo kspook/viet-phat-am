@@ -841,10 +841,12 @@ $("refFile").addEventListener("change",e=>{
 $("refDel").addEventListener("click",async()=>{ try{await REFS.del(target);}catch(e){} refreshRef(); renderCatalog(); });
 
 /* ---------- recording + pitch analysis ---------- */
-let firstVoice=0,cutOff=false,noiseRms=[],peakRms=0,stream=null,actx=null,mediaRec=null,chunks=[],mineURL=null,recording=false,raf=0,frames=[],t0=0,lastVoice=0,srcNode=null,analyser=null,mineAudio=null,mineBlob=null,mineWord="",mineTime=0,mineScore=null,mineTag="";
+let firstVoice=0,cutOff=false,voicedMs=0,lastT=0,noiseRms=[],peakRms=0,stream=null,actx=null,mediaRec=null,chunks=[],mineURL=null,recording=false,raf=0,frames=[],t0=0,lastVoice=0,srcNode=null,analyser=null,mineAudio=null,mineBlob=null,mineWord="",mineTime=0,mineScore=null,mineTag="";
 const MAX_MS=3000;
-const maxMsFor=w=>Math.min(10000,Math.max(MAX_MS,1200+w.trim().split(/\s+/).length*550));
-const silMsFor=w=>w.trim().split(/\s+/).length>2?900:600;
+const sylCount=w=>w.trim().split(/\s+/).length;
+// learners speak sentences slowly, word by word: give about 0.9 s per syllable and allow pauses between words
+const maxMsFor=w=>Math.min(15000,Math.max(MAX_MS,2500+sylCount(w)*1100));
+const silMsFor=w=>sylCount(w)>2?1500:(sylCount(w)===2?900:600);
 function msg(t){const m=$("recMsg"); if(!t){m.hidden=true;return;} m.hidden=false; m.textContent=t;}
 
 function detectPitch(buf,sr){
@@ -883,7 +885,7 @@ async function startRec(){
   try{mediaRec=new MediaRecorder(stream); mediaRec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     mediaRec.onstop=()=>{const blob=new Blob(chunks,{type:mediaRec.mimeType||"audio/webm"}); if(mineURL)URL.revokeObjectURL(mineURL); mineURL=URL.createObjectURL(blob); mineBlob=blob; mineWord=target; mineTime=Date.now(); mineTag=""; $("mineBtn").disabled=false; $("dlBtn").disabled=false; if(SR&&!srRun) $("srMineBtn").disabled=false; if(!$("res").hidden&&mineScore!==null) checkConsonant(blob,mineWord); else $("rCons").hidden=true;};
     mediaRec.start();}catch(e){mediaRec=null;}
-  frames=[]; t0=performance.now(); lastVoice=0; firstVoice=0; cutOff=false; recording=true; noiseRms=[]; peakRms=0;
+  frames=[]; t0=performance.now(); lastVoice=0; firstVoice=0; cutOff=false; voicedMs=0; lastT=0; recording=true; noiseRms=[]; peakRms=0;
   $("recBtn").classList.add("on"); $("recTxt").textContent="녹음 중… 탭하면 정지";
   const buf=new Float32Array(analyser.fftSize);
   const loop=()=>{
@@ -895,13 +897,16 @@ async function startRec(){
     const f=(r.f&&r.rms>Math.max(0.012,noise*2.5))?r.f:null;           // ignore "pitch" found in background noise
     if(f) peakRms=Math.max(peakRms,r.rms);
     frames.push({t,f,rms:r.rms,noise});
-    if(f&&r.rms>0.3*peakRms) lastVoice=t;                              // only strong voice keeps the recording going
+    if(f&&r.rms>0.15*peakRms) lastVoice=t;                             // only real voice (not background) keeps the recording going
     $("meter").style.width=Math.min(100,r.rms*600)+"%";
     if(f&&!firstVoice) firstVoice=t;
+    if(f) voicedMs+=t-lastT; lastT=t;
     // time allowance counts from when you start speaking (up to 6 s to start), never more than 15 s in all
     const limit=Math.min(15000, firstVoice ? firstVoice+maxMsFor(target) : Math.max(6000,maxMsFor(target)));
     if(t>limit){ cutOff=!!lastVoice&&t-lastVoice<400; stopRec(); return; }
-    if(lastVoice&&t-lastVoice>silMsFor(target)) {stopRec();return;}
+    // stop on silence; in a sentence, wait longer while too little has been said for all its syllables
+    const enough=voicedMs>=Math.min(sylCount(target)*120,1500);
+    if(lastVoice&&t-lastVoice>(enough?silMsFor(target):Math.max(silMsFor(target),2500))) {stopRec();return;}
     raf=requestAnimationFrame(loop);
   };
   raf=requestAnimationFrame(loop);
