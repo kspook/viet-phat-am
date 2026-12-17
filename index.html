@@ -1117,13 +1117,19 @@ function segmentSyllables(fr,n){
     cand.push({k,depth:Math.min(left,right)/(e[k]+1e-6)*(span[k].f?1:2)});
   }
   cand.sort((p,q)=>q.depth-p.depth);
-  let cuts=[]; for(const c of cand){ if(cuts.every(k=>Math.abs(k-c.k)>=minLen)) cuts.push(c.k); if(cuts.length===n-1) break; }
+  // every syllable needs some voice of its own: never put two cuts in one pause or leave a slice without voice
+  const voicedIn=(a,b)=>{let c=0; for(let i=a;i<b;i++) if(span[i].f) c++; return c;};
+  const ok=cs=>{ const ks=[...cs].sort((p,q)=>p-q); let st=0; for(const k of [...ks,L]){ if(voicedIn(st,k)<4) return false; st=k; } return true; };
+  let cuts=[]; for(const c of cand){ if(cuts.every(k=>Math.abs(k-c.k)>=minLen)&&ok([...cuts,c.k])) cuts.push(c.k); if(cuts.length===n-1) break; }
   if(cuts.length<n-1){ cuts=[]; for(let i=1;i<n;i++) cuts.push(Math.round(L*i/n)); }
   cuts.sort((p,q)=>p-q);
   const segs=[]; let st=0; for(const k of [...cuts,L]){ segs.push(span.slice(st,k)); st=k; }
-  // drop ~35 ms at each inner edge: the analysis window still carries the neighbouring syllable there
+  // drop ~35 ms at an inner edge only where the voice runs straight into the next syllable (the analysis window carries it over);
+  // after a real pause keep the edge, so a nặng's final drop or a start is not cut away
+  const joined=k=>k>0&&k<L&&span[k].f&&span[k-1].f;
   return segs.map((sg,i)=>{ let v=voicedSpan(sg)||sg; const cut=Math.max(1,Math.round(35/dt));
-    if(v.length>4*cut){ v=v.slice(i>0?cut:0, i<segs.length-1?v.length-cut:v.length); } return v; });
+    const trimS=i>0&&joined(cuts[i-1]), trimE=i<segs.length-1&&joined(cuts[i]);
+    if(v.length>4*cut){ v=v.slice(trimS?cut:0, trimE?v.length-cut:v.length); } return v; });
 }
 function analyzeSpan(span){
   // drop short voiced fragments (1-2 frames) cut off from the main voiced run: nasal onsets like ng-, clicks, octave slips
