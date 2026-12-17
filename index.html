@@ -119,6 +119,42 @@ canvas#graph{width:100%;height:180px;display:block;border-radius:10px;background
 .chip button{border:none;background:none;color:var(--fg);cursor:pointer;padding:5px 8px;font:inherit}
 .chip button.x{color:var(--muted);padding-left:2px;font-family:var(--f-body)}
 .chip small{font:400 .78rem var(--f-body);color:var(--muted);margin-left:4px}
+.secth{margin:22px 0 8px;font-size:1rem}
+.todaybox{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.todayhd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.todayhd h3{margin:0;font-size:1rem}
+.todayprog{font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent)}
+.todaybar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.todaybar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.todaylist{display:flex;flex-direction:column;gap:6px}
+.trow{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.trow .tw{font:600 .98rem var(--f-viet);flex:1;min-width:0;overflow-wrap:anywhere}
+.trow .tw small{display:block;font:400 .76rem var(--f-body);color:var(--muted)}
+.trow .tchk{width:1.4em;text-align:center;font-weight:700;color:var(--good)}
+.trow.done{opacity:.7}
+.trow button{font:600 .8rem var(--f-body);border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:5px 9px;border-radius:8px;cursor:pointer;flex:none}
+.sentlist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.srow{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.srow .sv{font:600 1.02rem var(--f-viet);min-width:0;overflow-wrap:anywhere}
+.srow .sk{font-size:.84rem;color:var(--muted);grid-column:1}
+.srow .sb{display:flex;gap:6px;grid-row:1 / span 2;grid-column:2}
+.srow .sb button{font:600 .85rem var(--f-body);border:none;background:var(--soft);color:var(--fg);padding:7px 10px;border-radius:8px;cursor:pointer}
+.srow .sb button.mic{color:var(--rec)}
+.srow .best{font-size:.74rem;font-weight:700;margin-left:6px}
+.importbox{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.importbox textarea{font:500 .95rem var(--f-viet);padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);resize:vertical;min-width:0;width:100%}
+.autobar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgba(0,0,0,.18);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.autobar .ab{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.autobar .abtop{display:flex;align-items:center;gap:10px}
+.autobar .abstep{font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent);flex:none}
+.autobar .abmsg{font-size:.9rem;font-weight:600;min-width:0}
+.autobar .abword{font:700 1.05rem var(--f-viet)}
+.autobar .abbtns{display:flex;gap:6px;flex-wrap:wrap}
+.autobar .abbtns button{font:600 .85rem var(--f-body);border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:7px 12px;border-radius:9px;cursor:pointer}
+.autobar .abbtns button.stop{color:var(--bad)}
+body.autoon{padding-bottom:150px}
+
 .records{margin-top:22px;display:flex;flex-direction:column;gap:10px}
 .rhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .rhead h2{margin:0}
@@ -263,6 +299,7 @@ select.sm{width:auto;font:600 .85rem var(--f-body);padding:5px 8px}
   <button class="tab" role="tab" data-tab="quiz" aria-selected="false">퀴즈</button>
   <button class="tab" role="tab" data-tab="rec" aria-selected="false">🎙 녹음 채점</button>
   <button class="tab" role="tab" data-tab="all" aria-selected="false">📋 전체 발음</button>
+  <button class="tab" role="tab" data-tab="sent" aria-selected="false">💬 문장·오늘</button>
   <div class="speed">속도
     <button id="sp-slow" data-rate="0.55" aria-pressed="true">천천히</button>
     <button id="sp-norm" data-rate="0.9" aria-pressed="false">보통</button>
@@ -407,6 +444,35 @@ select.sm{width:auto;font:600 .85rem var(--f-body);padding:5px 8px}
   </ul>
 </section>
 
+<section id="sent" hidden>
+  <h2>문장·오늘의 연습</h2>
+  <p class="hint">단어와 문장을 많이 소리 내어 말해 보는 곳이에요. 문장은 음절마다 성조를 채점하고, 단어 인식으로 전체가 통하는지 확인해요.</p>
+
+  <div class="todaybox">
+    <div class="todayhd"><h3>🗓 오늘의 연습</h3><span class="todayprog" id="todayProg"></span></div>
+    <div class="todaybar"><i id="todayBar"></i></div>
+    <p class="khint">점수가 낮았던 것, 오래 안 한 것, 아직 안 해 본 것 위주로 매일 10개를 골라요. 녹음 채점이나 단어 인식을 하면 ✓ 표시가 돼요.</p>
+    <div class="todaylist" id="todayList"></div>
+    <div class="row-btns" style="margin:0">
+      <button class="primary" id="todayAuto">▶ 자동으로 따라 말하기</button>
+      <button class="ghost" id="todayNew">새로 뽑기</button>
+    </div>
+  </div>
+
+  <h3 class="secth">문장 모음</h3>
+  <div class="periods" id="topicF"></div>
+  <div class="row-btns" style="margin:10px 0 0"><button class="ghost" id="topicAuto">▶ 이 주제 자동 연습</button></div>
+  <div class="sentlist" id="sentList"></div>
+
+  <h3 class="secth">📥 듀오링고 단어·문장 붙여넣기</h3>
+  <div class="importbox">
+    <label class="lb" for="importTxt">한 줄에 하나씩 붙여넣으세요. ‘베트남어 = 뜻’ 형식이나, 베트남어 줄 바로 다음 줄에 뜻이 와도 돼요.</label>
+    <textarea id="importTxt" rows="6" placeholder="Tôi là người Hàn Quốc.&#10;저는 한국 사람이에요&#10;cảm ơn = 고마워요&#10;bánh mì"></textarea>
+    <div class="row-btns" style="margin:0"><button class="primary" id="importBtn">내 목록에 추가</button><span class="hm" id="importMsg"></span></div>
+    <p class="khint">추가한 단어·문장은 ‘녹음 채점’의 단어 목록 맨 위 <b>내 단어</b>와 오늘의 연습에 들어가요. 문장부호와 대문자는 자동으로 정리돼요.</p>
+  </div>
+</section>
+
 <section id="all" hidden>
   <h2>전체 발음 연습</h2>
   <p class="hint">베트남어 발음 전체 목록이에요. 연습했으면 ‘연습 완료’, 이번엔 넘어가려면 ‘생략’을 눌러 날짜를 남기세요. 녹음 채점과 단어 인식 기록도 자동으로 연습 날짜에 들어가요.</p>
@@ -514,14 +580,14 @@ const REFS={db:null,keys:new Set(),
   async del(w){await this.tx("readwrite",st=>st.delete(this.key(w))); this.keys.delete(this.key(w));}
 };
 let refAudio=null;
-async function playRef(w){
-  const v=await REFS.get(w); if(!v||!v.blob) return false;
+async function playRef(w,onend){
+  const v=await REFS.get(w); if(!v||!v.blob){ if(onend) onend(); return false; }
   if(synth) synth.cancel(); if(refAudio) refAudio.pause();
   const url=URL.createObjectURL(v.blob); refAudio=new Audio(url); refAudio.playbackRate=rate<0.7?0.8:1;
-  refAudio.onended=()=>URL.revokeObjectURL(url); refAudio.play().catch(()=>{}); return true;
+  refAudio.onended=()=>{ URL.revokeObjectURL(url); if(onend) onend(); }; refAudio.play().catch(()=>{ if(onend) onend(); }); return true;
 }
 function speak(text,onend){
-  if(REFS.has(text)){ playRef(text); return; }
+  if(REFS.has(text)){ playRef(text,onend); return; }
   if(!synth) return;
   synth.cancel();
   const u=new SpeechSynthesisUtterance(text);
@@ -593,7 +659,7 @@ $("playAllTones").addEventListener("click",()=>speakSeq(TONES.map(t=>t.syl)));
 let cameFrom=null;
 function showTab(name){
   document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x.dataset.tab===name));
-  ["tones","vowels","cons","quiz","rec","all"].forEach(id=>$(id).hidden=(id!==name));
+  ["tones","vowels","cons","quiz","rec","all","sent"].forEach(id=>$(id).hidden=(id!==name));
   $("backAll").hidden=!(name==="rec"&&cameFrom==="all"); cameFrom=null;
   window.scrollTo({top:0});
 }
@@ -643,6 +709,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const meanOf=w=>{
   const m=myWords.find(x=>x.w===w); if(m&&m.m) return m.m;
   const ph=PHRASES.find(x=>x[0]===w); if(ph) return ph[1];
+  if(typeof SENTS!=="undefined"){ const st=SENTS.find(x=>x.w===w); if(st) return st.m; }
   const vc=VOWELS.find(x=>x[2]===w)||CONS.find(x=>x[2]===w); if(vc) return vc[3];
   const t=TONES.find(x=>x.syl===w); return t?t.mean:"";
 };
@@ -705,7 +772,7 @@ function addMine(){
   cErr("");
   const i=myWords.findIndex(x=>x.w===w);
   if(i>=0){ if(m) myWords[i].m=m; } else myWords.unshift({w,m});
-  if(myWords.length>50) myWords.length=50;
+  if(myWords.length>300) myWords.length=300;
   saveMy(); buildSelect(); setWord(w);
   cWord.value=""; $("cMean").value=""; caret=0;
 }
@@ -776,6 +843,8 @@ $("refDel").addEventListener("click",async()=>{ try{await REFS.del(target);}catc
 /* ---------- recording + pitch analysis ---------- */
 let noiseRms=[],peakRms=0,stream=null,actx=null,mediaRec=null,chunks=[],mineURL=null,recording=false,raf=0,frames=[],t0=0,lastVoice=0,srcNode=null,analyser=null,mineAudio=null,mineBlob=null,mineWord="",mineTime=0,mineScore=null,mineTag="";
 const MAX_MS=3000;
+const maxMsFor=w=>Math.min(10000,Math.max(MAX_MS,1200+w.trim().split(/\s+/).length*550));
+const silMsFor=w=>w.trim().split(/\s+/).length>2?900:600;
 function msg(t){const m=$("recMsg"); if(!t){m.hidden=true;return;} m.hidden=false; m.textContent=t;}
 
 function detectPitch(buf,sr){
@@ -828,7 +897,7 @@ async function startRec(){
     frames.push({t,f,rms:r.rms,noise});
     if(f&&r.rms>0.3*peakRms) lastVoice=t;                              // only strong voice keeps the recording going
     $("meter").style.width=Math.min(100,r.rms*600)+"%";
-    if(t>MAX_MS || (lastVoice&&t-lastVoice>600)) {stopRec();return;}
+    if(t>maxMsFor(target) || (lastVoice&&t-lastVoice>silMsFor(target))) {stopRec();return;}
     raf=requestAnimationFrame(loop);
   };
   raf=requestAnimationFrame(loop);
@@ -840,6 +909,7 @@ function stopRec(){
   if(mediaRec&&mediaRec.state!=="inactive") mediaRec.stop();
   setTimeout(()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}},150);
   score();
+  if(autoRun) autoRun.onScored();
 }
 $("recBtn").addEventListener("click",()=>recording?stopRec():startRec());
 $("mineBtn").addEventListener("click",()=>{if(!mineURL)return; if(mineAudio)mineAudio.pause(); mineAudio=new Audio(mineURL); mineAudio.play().catch(()=>{});});
@@ -1778,6 +1848,158 @@ $("dial").addEventListener("click",e=>{
   applyDialect();
 });
 if(synth){pickVoice(); synth.onvoiceschanged=pickVoice;}
+/* ---------- sentences, today's practice, paste import, hands-free repeat-after mode ---------- */
+const SENT_TOPICS=[
+ ["인사",[["xin chào","안녕하세요"],["chào bạn","안녕 (친구에게)"],["cảm ơn bạn","고마워요"],["cảm ơn rất nhiều","정말 고맙습니다"],["không có gì","천만에요"],["xin lỗi","미안해요, 실례합니다"],["tạm biệt","안녕히 가세요"],["hẹn gặp lại","또 만나요"],["bạn có khỏe không","잘 지내요?"],["rất vui được gặp bạn","만나서 반가워요"]]],
+ ["자기소개",[["bạn tên là gì","이름이 뭐예요?"],["tôi tên là lan","제 이름은 란이에요"],["bạn là người nước nào","어느 나라 사람이에요?"],["tôi là người hàn quốc","저는 한국 사람이에요"],["tôi sống ở hà nội","저는 하노이에 살아요"],["tôi đang học tiếng việt","베트남어를 배우고 있어요"],["tôi nói tiếng việt một chút","베트남어를 조금 해요"],["bạn bao nhiêu tuổi","몇 살이에요?"],["tôi làm giáo viên","저는 교사예요"],["tôi thích học tiếng việt","베트남어 공부가 좋아요"]]],
+ ["가족",[["đây là gia đình tôi","이건 우리 가족이에요"],["tôi có một anh trai","형(오빠)이 한 명 있어요"],["mẹ tôi là bác sĩ","우리 엄마는 의사예요"],["bố tôi làm việc ở ngân hàng","우리 아빠는 은행에서 일해요"],["em gái tôi còn đi học","여동생은 아직 학생이에요"],["bạn có anh chị em không","형제자매가 있어요?"],["tôi có hai con","아이가 둘 있어요"],["vợ tôi là người việt nam","제 아내는 베트남 사람이에요"],["chồng tôi rất tốt","제 남편은 정말 좋은 사람이에요"],["ông bà tôi sống ở quê","할아버지 할머니는 시골에 사세요"]]],
+ ["식당·음식",[["cho tôi xem thực đơn","메뉴 좀 보여 주세요"],["cho tôi một bát phở","쌀국수 한 그릇 주세요"],["tôi muốn uống cà phê sữa đá","연유 아이스커피 마시고 싶어요"],["món này ngon quá","이 음식 정말 맛있어요"],["tôi không ăn được cay","매운 걸 못 먹어요"],["em ơi tính tiền","저기요, 계산해 주세요"],["cho tôi thêm đá","얼음 더 주세요"],["tôi đói rồi","배고파요"],["tôi no rồi","배불러요"],["một ly trà đá","아이스티 한 잔"]]],
+ ["쇼핑·숫자",[["cái này bao nhiêu tiền","이거 얼마예요?"],["đắt quá","너무 비싸요"],["bớt cho tôi một chút","좀 깎아 주세요"],["tôi lấy cái này","이거 살게요"],["có cái nhỏ hơn không","더 작은 거 있어요?"],["tôi chỉ xem thôi","그냥 보는 거예요"],["một hai ba bốn năm","1 2 3 4 5"],["sáu bảy tám chín mười","6 7 8 9 10"],["năm mươi nghìn đồng","5만 동"],["một trăm nghìn","10만"]]],
+ ["길찾기·교통",[["nhà vệ sinh ở đâu","화장실이 어디예요?"],["đi thẳng rồi rẽ trái","직진하다가 왼쪽으로 도세요"],["rẽ phải","오른쪽으로 도세요"],["cho tôi đến sân bay","공항으로 가 주세요"],["có xa không","멀어요?"],["cho tôi dừng ở đây","여기서 세워 주세요"],["ga tàu ở đâu","기차역이 어디예요?"],["tôi bị lạc đường","길을 잃었어요"],["đi bộ mất bao lâu","걸어서 얼마나 걸려요?"],["đi chậm thôi","천천히 가 주세요"]]],
+ ["시간·날씨",[["bây giờ là mấy giờ","지금 몇 시예요?"],["bây giờ là ba giờ","지금 세 시예요"],["hôm nay là thứ mấy","오늘 무슨 요일이에요?"],["hôm nay trời đẹp quá","오늘 날씨가 정말 좋아요"],["ngày mai tôi bận","내일 바빠요"],["hôm qua tôi đi chợ","어제 시장에 갔어요"],["cuối tuần bạn làm gì","주말에 뭐 해요?"],["tôi dậy lúc sáu giờ","여섯 시에 일어나요"],["trời nóng quá","날씨가 너무 더워요"],["hẹn gặp bạn lúc bảy giờ tối","저녁 일곱 시에 만나요"]]],
+ ["일상·기분",[["tôi mệt quá","너무 피곤해요"],["tôi rất vui","아주 기뻐요"],["tôi không hiểu","이해가 안 돼요"],["bạn nói chậm lại được không","천천히 말해 줄 수 있어요?"],["bạn nói lại được không","다시 말해 줄 수 있어요?"],["tôi biết rồi","알겠어요"],["không sao đâu","괜찮아요"],["tôi thích cái này","이거 좋아요"],["chúc ngủ ngon","잘 자요"],["chúc mừng sinh nhật","생일 축하해요"]]],
+ ["질문",[["cái này là gì","이게 뭐예요?"],["cái này tiếng việt nói thế nào","이거 베트남어로 뭐라고 해요?"],["bạn ở đâu","어디에 있어요?"],["bạn đi đâu đấy","어디 가요?"],["tại sao","왜요?"],["khi nào bạn đến","언제 와요?"],["ai đấy","누구세요?"],["bạn có thích phở không","쌀국수 좋아해요?"],["bạn có rảnh không","시간 있어요?"],["tôi có thể ngồi đây không","여기 앉아도 돼요?"]]]
+];
+const SENTS=SENT_TOPICS.flatMap(([tp,list])=>list.map(([w,m])=>({w,m,tp})));
+const sentMean=w=>{const s=SENTS.find(x=>x.w===w); return s?s.m:"";};
+let topicSel=SENT_TOPICS[0][0];
+function bestOf(w){ const h=hist.filter(x=>x.w===w&&x.k!=="sr"); return h.length?Math.max(...h.map(x=>x.s)):null; }
+function renderSent(){
+  $("topicF").innerHTML=SENT_TOPICS.map(([tp])=>`<button data-tp="${tp}" aria-pressed="${tp===topicSel}">${tp}</button>`).join("");
+  const list=SENT_TOPICS.find(t=>t[0]===topicSel)[1];
+  $("sentList").innerHTML=list.map(([w,m])=>{ const b=bestOf(w);
+    return `<div class="srow"><div class="sv">${esc(w)}${b!==null?`<span class="best sc ${tier(b)}">최고 ${b}</span>`:""}</div><div class="sk">${esc(m)}</div>
+      <div class="sb"><button data-say="${esc(w)}" aria-label="${esc(w)} 듣기">▶</button><button class="mic" data-practice="${esc(w)}" aria-label="${esc(w)} 따라하기">🎙</button></div></div>`; }).join("");
+  renderToday();
+}
+$("topicF").addEventListener("click",e=>{ const b=e.target.closest("[data-tp]"); if(!b) return; topicSel=b.dataset.tp; renderSent(); });
+$("topicAuto").addEventListener("click",()=>startAuto(SENT_TOPICS.find(t=>t[0]===topicSel)[1].map(x=>x[0]),`${topicSel} 문장`));
+
+/* today's 10: low scores, long unpractised and never tried first; stable for the day */
+const TKEY="vpa.today";
+const dayKey=t=>{const d=new Date(t);return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;};
+function pickToday(){
+  const pool=[...new Set([...myWords.map(x=>x.w),...SENTS.map(x=>x.w)])], now=Date.now();
+  const seed=[...dayKey(now)].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+  const rnd=i=>{ let x=(seed^(i*2654435761))>>>0; x^=x<<13; x^=x>>>17; x^=x<<5; return ((x>>>0)%1000)/1000; };
+  const scored=pool.map((w,i)=>{ const h=hist.filter(x=>x.w===w); const tone=h.filter(x=>x.k!=="sr");
+    const avg=tone.length?avgOf(tone):null, last=h.length?Math.max(...h.map(x=>x.t)):null;
+    const mine=myWords.some(x=>x.w===w);
+    const p=(avg===null?0.55:(100-avg)/100)*0.6+(last?Math.min(1,(now-last)/(7*DAY)):0.8)*0.4+(mine?0.15:0)+rnd(i)*0.12;
+    return {w,p}; });
+  return scored.sort((a,b)=>b.p-a.p).slice(0,10).map(x=>x.w);
+}
+function todayItems(force){
+  let st=null; try{ st=JSON.parse(localStorage.getItem(TKEY)||"null"); }catch(e){}
+  if(force||!st||st.date!==dayKey(Date.now())||!Array.isArray(st.items)||!st.items.length){
+    st={date:dayKey(Date.now()),items:pickToday()}; try{ localStorage.setItem(TKEY,JSON.stringify(st)); }catch(e){}
+  }
+  return st.items;
+}
+function renderToday(force){
+  const items=todayItems(force), today=sod(Date.now());
+  const done=items.map(w=>hist.some(x=>x.w===w&&x.t>=today));
+  const n=done.filter(Boolean).length;
+  $("todayProg").textContent=`${n} / ${items.length}`; $("todayBar").style.width=(items.length?n/items.length*100:0)+"%";
+  $("todayList").innerHTML=items.map((w,i)=>{ const tone=hist.filter(x=>x.w===w&&x.k!=="sr"&&x.t>=today); const sc=tone.length?tone[tone.length-1].s:null;
+    const m=meanOf(w)||sentMean(w);
+    return `<div class="trow${done[i]?" done":""}"><span class="tchk">${done[i]?"✓":""}</span><span class="tw">${esc(w)}${m?`<small>${esc(m)}</small>`:""}</span>${sc!==null?`<span class="sc ${tier(sc)}">${sc}</span>`:""}<button data-say="${esc(w)}" aria-label="${esc(w)} 듣기">▶</button><button data-practice="${esc(w)}">🎙</button></div>`; }).join("");
+}
+$("todayNew").addEventListener("click",()=>renderToday(true));
+$("todayAuto").addEventListener("click",()=>{ const today=sod(Date.now()); const items=todayItems(); const left=items.filter(w=>!hist.some(x=>x.w===w&&x.t>=today)); startAuto(left.length?left:items,"오늘의 연습"); });
+
+/* paste import: "viet = meaning", "viet - meaning", tab, or a meaning line right after a Vietnamese line */
+const VI_RE=/[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/i;
+const cleanVi=s=>s.normalize("NFC").toLowerCase().replace(/[.,!?;:"“”'‘’…()\[\]¿¡]/g," ").replace(/\s+/g," ").trim();
+const isVi=s=>{ const c=cleanVi(s); return !!c && /^[a-zàáảãạăằắẳẵặâầấẩẫậbcdđeèéẻẽẹêềếểễệghiìíỉĩịklmnoòóỏõọôồốổỗộơờớởỡợpqrstuùúủũụưừứửữựvxyỳýỷỹỵ ]+$/.test(c) && (VI_RE.test(c)||/^[a-z ]+$/.test(c)) && c.split(" ").every(x=>[...stripTone(x)].some(isV)); };
+$("importBtn").addEventListener("click",()=>{
+  const lines=$("importTxt").value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const out=[]; let skipped=0;
+  for(let i=0;i<lines.length;i++){
+    const l=lines[i], m=l.split(/\s*(?:=|\t|\s-\s|\s:\s)\s*/);
+    if(m.length>=2&&isVi(m[0])){ out.push({w:cleanVi(m[0]),m:m.slice(1).join(" ").slice(0,40)}); continue; }
+    if(isVi(l)&&VI_RE.test(l)){ const next=lines[i+1]; const w=cleanVi(l);   // a line on its own must carry Vietnamese marks (so English lines are not taken)
+      if(next&&/[가-힣]/.test(next)){ out.push({w,m:next.slice(0,40)}); i++; } else out.push({w,m:""}); continue; }
+    skipped++;
+  }
+  const valid=out.filter(x=>x.w.length<=80);
+  let added=0; valid.forEach(x=>{ const j=myWords.findIndex(y=>y.w===x.w); if(j>=0){ if(x.m&&!myWords[j].m) myWords[j].m=x.m; } else { myWords.unshift(x); added++; } });
+  if(myWords.length>300) myWords.length=300;
+  saveMy(); buildSelect(); renderToday(added>0);   // new words join today's list right away
+  $("importMsg").textContent = valid.length ? `${added}개 추가했어요${valid.length-added?` (이미 있던 ${valid.length-added}개 제외)`:""}${skipped?`, 베트남어가 아닌 ${skipped}줄은 건너뛰었어요`:""}.` : "베트남어 줄을 찾지 못했어요. 베트남어 글자(성조 부호 포함)가 있는지 확인해 주세요.";
+  if(added) $("importTxt").value="";
+});
+
+/* hands-free repeat-after mode: listen → beep → speak → score → next */
+let autoRun=null;
+function beep(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=880; g.gain.setValueAtTime(0.0001,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.25,actx.currentTime+0.02); g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+0.18); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+0.2);}catch(e){} }
+function ensureAutoBar(){
+  let bar=$("autoBar"); if(bar) return bar;
+  bar=document.createElement("div"); bar.id="autoBar"; bar.className="autobar";
+  bar.innerHTML=`<div class="ab"><div class="abtop"><span class="abstep" id="abStep"></span><span class="abword" id="abWord"></span></div>
+    <div class="abmsg" id="abMsg"></div>
+    <div class="abbtns"><button id="abPause">⏸ 멈춤</button><button id="abAgain">↻ 다시</button><button id="abSkip">⏭ 다음</button><button class="stop" id="abStop">✕ 끝내기</button></div></div>`;
+  document.body.appendChild(bar);
+  $("abPause").addEventListener("click",()=>autoRun&&autoRun.togglePause());
+  $("abAgain").addEventListener("click",()=>autoRun&&autoRun.again());
+  $("abSkip").addEventListener("click",()=>autoRun&&autoRun.next());
+  $("abStop").addEventListener("click",()=>autoRun&&autoRun.stop());
+  return bar;
+}
+function startAuto(list,title){
+  if(!list.length) return;
+  if(autoRun) autoRun.stop(true);
+  const bar=ensureAutoBar(); bar.hidden=false; document.body.classList.add("autoon");
+  let i=0, paused=false, timer=null, token=0; const scores=[];
+  const say=(t)=>{ $("abMsg").textContent=t; };
+  const clear=()=>{ clearTimeout(timer); timer=null; token++; };
+  const run=async()=>{
+    clear(); const my=token;
+    if(i>=list.length){ finish(); return; }
+    const w=list[i]; cameFrom=null; setWord(w); showTab("rec");
+    { const el=document.querySelector("#rec .target"); if(el){ const y=el.getBoundingClientRect().top+window.scrollY-(document.querySelector("nav")?.offsetHeight||0)-8; window.scrollTo({top:Math.max(0,y)}); } }  // keep the word and its graph in view
+    $("abStep").textContent=`${title} ${i+1}/${list.length}`; $("abWord").textContent=w;
+    say("🔊 원어민 소리를 들어 보세요…");
+    let went=false; const go=()=>{ if(went||my!==token||paused) return; went=true; listenAndRecord(my); };
+    speak(w,go);
+    timer=setTimeout(go, 900+w.split(" ").length*700/Math.max(0.5,rate));   // in case the voice never reports its end
+  };
+  const listenAndRecord=async(my)=>{
+    await new Promise(r=>setTimeout(r,350)); if(my!==token||paused) return;
+    beep(); await new Promise(r=>setTimeout(r,250)); if(my!==token||paused) return;
+    say("🎙 따라 말하세요!");
+    await startRec();
+    if(!recording){ say("마이크를 열지 못했어요. 권한을 확인하고 ‘↻ 다시’를 눌러 주세요."); return; }
+  };
+  const onScored=()=>{
+    const my=token; const s=mineScore;
+    if(s===null){ say("목소리가 잘 안 들렸어요. ‘↻ 다시’를 누르거나 ‘⏭ 다음’으로 넘어가세요."); return; }
+    scores.push({w:list[i],s});
+    let left=3; say(`${s}점! 다음 문장까지 ${left}초… (그래프와 팁은 위에서 볼 수 있어요)`);
+    const tick=()=>{ if(my!==token||paused) return; left--; if(left<=0){ i++; run(); } else { say(`${s}점! 다음 문장까지 ${left}초…`); timer=setTimeout(tick,1000);} };
+    timer=setTimeout(tick,1000);
+  };
+  const finish=()=>{
+    clear(); const avg=scores.length?Math.round(scores.reduce((a,b)=>a+b.s,0)/scores.length):null;
+    const low=scores.filter(x=>x.s<70).map(x=>x.w);
+    $("abStep").textContent=`${title} 완료`; $("abWord").textContent=avg!==null?`평균 ${avg}점`:"";
+    say(low.length?`다시 해 볼 것: ${low.join(" · ")}`:"모두 잘했어요! 🎉");
+    $("abPause").hidden=true; $("abAgain").hidden=true; $("abSkip").hidden=true; $("abStop").textContent="✕ 닫기";
+    renderToday();
+  };
+  autoRun={
+    onScored,
+    togglePause(){ paused=!paused; $("abPause").textContent=paused?"▶ 계속":"⏸ 멈춤";
+      if(paused){ clear(); if(recording) stopRec(); if(synth) synth.cancel(); say("멈췄어요. ‘▶ 계속’을 누르면 이 문장부터 다시 해요."); } else run(); },
+    again(){ paused=false; $("abPause").textContent="⏸ 멈춤"; if(recording){ recording=false; cancelAnimationFrame(raf); if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;} $("recBtn").classList.remove("on"); $("recTxt").textContent="녹음 시작"; } run(); },
+    next(){ paused=false; $("abPause").textContent="⏸ 멈춤"; if(recording){ recording=false; cancelAnimationFrame(raf); if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;} $("recBtn").classList.remove("on"); $("recTxt").textContent="녹음 시작"; } i++; run(); },
+    stop(silent){ clear(); if(recording&&!silent) stopRec(); if(synth) synth.cancel(); autoRun=null; bar.hidden=true; document.body.classList.remove("autoon");
+      $("abPause").hidden=false; $("abAgain").hidden=false; $("abSkip").hidden=false; $("abStop").textContent="✕ 끝내기"; $("abPause").textContent="⏸ 멈춤"; renderToday(); }
+  };
+  run();
+}
+document.querySelector('.tab[data-tab="sent"]').addEventListener("click",renderSent);
+
 setWord("ma");
 renderRecords();
 applyDialect();
