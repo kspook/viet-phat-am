@@ -1084,7 +1084,9 @@ function cleanFrames(fr){
     let run=[],last=-1e9; const runs=[];
     fr.forEach((f,i)=>{ if(!f.f) return; if(f.t-last>100&&run.length){runs.push(run);run=[];} run.push(i); last=f.t; });
     if(run.length) runs.push(run);
-    const drop=new Set(); runs.forEach(r=>{ if(Math.max(...r.map(i=>fr[i].rms||0))<0.5*pk||r.length<3) r.forEach(i=>drop.add(i)); });
+    // noise blips are short or faint; a quieter word in a sentence (e.g. a soft first word) lasts long enough to keep
+    const drop=new Set(); runs.forEach(r=>{ const mx=Math.max(...r.map(i=>fr[i].rms||0));
+      if(r.length<3||mx<0.15*pk||(mx<0.5*pk&&r.length<6)) r.forEach(i=>drop.add(i)); });
     fr=fr.map((f,i)=>drop.has(i)?{...f,f:null}:f);
     // weak frames whose pitch jumps far from the nearest strong frame are leftovers of background sound
     const strong=fr.map((f,i)=>f.f&&(f.rms||0)>=0.35*pk?i:-1).filter(i=>i>=0);
@@ -1101,7 +1103,14 @@ function voicedSpan(fr){
   const b=fr.length-1-[...fr].reverse().findIndex(f=>f.f);
   return fr.slice(a,b+1);
 }
-function analyze(fr){ const sp=voicedSpan(cleanFrames(fr)); return sp?analyzeSpan(sp):null; }
+function creakAfter(frs,from,to){
+  // loud frames with no clear pitch right after the last voiced frame of a syllable
+  let last=-1, mx=0; for(let i=from;i<to;i++){ if(frs[i].f){ last=i; mx=Math.max(mx,frs[i].rms||0); } }
+  if(last<0) return false; let loud=0;
+  for(let j=last+1;j<Math.min(frs.length,last+3);j++){ if(!frs[j].f&&(frs[j].rms||0)>=0.5*mx) loud++; }
+  return loud>=2;
+}
+function analyze(fr){ const cf=cleanFrames(fr), sp=voicedSpan(cf); if(!sp) return null; const A=analyzeSpan(sp); if(A) A.creak=creakAfter(cf,0,cf.length); return A; }
 // split an utterance into n syllables at the deepest loudness dips / voiceless gaps
 function segmentSyllables(fr,n){
   const span=voicedSpan(cleanFrames(fr)); if(!span) return null;
@@ -1127,9 +1136,10 @@ function segmentSyllables(fr,n){
   // drop ~35 ms at an inner edge only where the voice runs straight into the next syllable (the analysis window carries it over);
   // after a real pause keep the edge, so a nặng's final drop or a start is not cut away
   const joined=k=>k>0&&k<L&&span[k].f&&span[k-1].f;
-  return segs.map((sg,i)=>{ let v=voicedSpan(sg)||sg; const cut=Math.max(1,Math.round(35/dt));
+  const creaks=[]; { let st=0; [...cuts,L].forEach((k,i)=>{ creaks[i]=creakAfter(span,st,k); st=k; }); }
+  return segs.map((sg,i)=>{ let v=voicedSpan(sg)||sg; const cut=Math.max(1,Math.round(35/dt)); v.creak=creaks[i];
     const trimS=i>0&&joined(cuts[i-1]), trimE=i<segs.length-1&&joined(cuts[i]);
-    if(v.length>4*cut){ v=v.slice(trimS?cut:0, trimE?v.length-cut:v.length); } return v; });
+    if(v.length>4*cut){ const c=v.creak; v=v.slice(trimS?cut:0, trimE?v.length-cut:v.length); v.creak=c; } return v; });
 }
 function analyzeSpan(span){
   // drop short voiced fragments (1-2 frames) cut off from the main voiced run: nasal onsets like ng-, clicks, octave slips
@@ -1166,14 +1176,14 @@ function analyzeSpan(span){
 }
 const sig=x=>1/(1+Math.exp(-x));
 function classify(A){
-  const {rise,dip,recov,range,brk,dur}=A;
+  const {rise,dip,recov,range,brk,dur}=A, cr=A.creak?1:0;   // cr: the syllable ends in a creak (throat closing) — northern nặng
   const fit=[
-    sig((2-Math.abs(rise))*2)*sig((3-range)*1.6),
-    sig((-rise-2)*1.5)*sig((dur-.28)*14)*(1-.5*brk),
+    sig((2-Math.abs(rise))*2)*sig((3-range)*1.6)*(1-.4*cr),
+    sig((-rise-2)*1.5)*sig((dur-.28)*14)*(1-.5*brk)*(1-.2*cr),
     sig((rise-2.5)*1.5)*sig((2-dip)*2)*(1-.55*brk),
     sig((dip-1.8)*2)*sig((recov-1.2)*2)*sig((3.5-rise)*1.5),
     sig((rise-2)*1.5)*(.3+.7*brk),
-    sig((-rise-1.2)*1.5)*Math.max(sig((.32-dur)*14),.85*brk,.35)
+    Math.max(sig((-rise-1.2)*1.5)*Math.max(sig((.32-dur)*14),.85*brk,.35), cr&&rise<=-0.3?0.75:0)
   ];
   let det=0; fit.forEach((f,i)=>{if(f>fit[det])det=i;});
   return {fit,det};
@@ -1337,7 +1347,7 @@ function score(){
   const sylls=target.trim().split(/\s+/), n=sylls.length;
   $("res").hidden=false;
   const parts = n===1 ? [judgeSyl(analyze(frames),sylls[0])]
-    : ((segmentSyllables(frames,n)||[]).map((sg,i)=>judgeSyl(analyzeSpan(sg),sylls[i],n)));
+    : ((segmentSyllables(frames,n)||[]).map((sg,i)=>{ const A=analyzeSpan(sg); if(A) A.creak=!!sg.creak; return judgeSyl(A,sylls[i],n); }));
   if(!parts.length||parts.every(p=>!p.A)){
     mineScore=null; $("rScore").textContent="–"; $("rScore").style.color=css("--muted");
     $("rLabel").textContent="목소리가 잘 안 들렸어요";
