@@ -2032,14 +2032,19 @@ function startAuto(list,title){
 document.querySelector('.tab[data-tab="sent"]').addEventListener("click",renderSent);
 
 /* ---------- update check: a tab left open for days keeps running the old page ---------- */
-const APP_VERSION="2026-12-19a";
+const APP_VERSION="2026-12-19b";
 $("verLbl").textContent="앱 버전 "+APP_VERSION;
 async function checkUpdate(){
   try{ const r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
     const m=(await r.text()).match(/const APP_VERSION="([^"]+)"/);
     if(m&&m[1]!==APP_VERSION&&!recording&&!autoRun) $("updBar").hidden=false; }catch(e){}
 }
-$("updBtn").addEventListener("click",()=>{ location.replace(location.pathname+"?v="+Date.now()); });
+// refresh the browser's stored copy first, then reload the same plain address (no ?v=… needed)
+$("updBtn").addEventListener("click",async()=>{ $("updBtn").disabled=true; $("updBtn").textContent="새로고침 중…";
+  try{ await fetch(location.pathname,{cache:"reload"}); }catch(e){}
+  location.replace(location.origin+location.pathname); });
+// keep the address clean: drop any ?v=… someone typed
+if(location.search){ try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") checkUpdate(); });
 setTimeout(checkUpdate,3000); setInterval(checkUpdate,30*60*1000);
 
