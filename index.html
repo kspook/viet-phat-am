@@ -39,6 +39,9 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);padding-block:10px;disp
 .speed button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .notice{margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--soft);font-size:.88rem}
+.updbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600}
+.updbar .primary{padding:7px 14px;font-size:.88rem}
+.verlbl{font-size:.74rem;color:var(--muted);text-align:center;margin-top:28px}
 section{padding-top:18px}
 h2{font-size:1.05rem;margin:0 0 4px}
 .hint{color:var(--muted);font-size:.88rem;margin:0 0 14px}
@@ -284,6 +287,7 @@ select.sm{width:auto;font:600 .85rem var(--f-body);padding:5px 8px}
 <header>
   <h1>Phát âm <span>tiếng Việt</span></h1>
   <p class="sub" id="subTxt">베트남어 기초 발음 연습장 · 북부(하노이) 발음 기준</p>
+  <div class="notice updbar" id="updBar" hidden><span>🔄 새 버전이 나왔어요.</span><button class="primary" id="updBtn">지금 새로고침</button></div>
   <div class="dialrow"><span class="lb">발음 기준</span>
     <div class="seg" id="dial"><button data-d="north" aria-pressed="true">북부 (하노이)</button><button data-d="south" aria-pressed="false">남부 (호치민)</button></div>
   </div>
@@ -496,6 +500,7 @@ select.sm{width:auto;font:600 .85rem var(--f-body);padding:5px 8px}
   <p class="khint">중요도는 ① 한국인이 잘 틀리는 정도(★) ② 내가 틀린 비율과 평균 점수 ③ 마지막 연습 후 지난 날짜를 합쳐 계산해요.</p>
   <div class="items" id="items"></div>
 </section>
+<p class="verlbl" id="verLbl"></p>
 </div>
 
 <script>
@@ -2025,6 +2030,18 @@ function startAuto(list,title){
   run();
 }
 document.querySelector('.tab[data-tab="sent"]').addEventListener("click",renderSent);
+
+/* ---------- update check: a tab left open for days keeps running the old page ---------- */
+const APP_VERSION="2026-12-19a";
+$("verLbl").textContent="앱 버전 "+APP_VERSION;
+async function checkUpdate(){
+  try{ const r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
+    const m=(await r.text()).match(/const APP_VERSION="([^"]+)"/);
+    if(m&&m[1]!==APP_VERSION&&!recording&&!autoRun) $("updBar").hidden=false; }catch(e){}
+}
+$("updBtn").addEventListener("click",()=>{ location.replace(location.pathname+"?v="+Date.now()); });
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") checkUpdate(); });
+setTimeout(checkUpdate,3000); setInterval(checkUpdate,30*60*1000);
 
 setWord("ma");
 renderRecords();
