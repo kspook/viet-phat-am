@@ -1180,7 +1180,7 @@ function analyzeSpan(span){
   const dip=interior?Math.max(0,-minV):0, recov=endV-minV, range=maxV-minV;
   // breaks inside voiced span (glottal stop / creak)
   let gap=0,brk=0; for(const p of pts){ if(p.st===null){gap++;} else {if(gap>=2)brk=1; gap=0;} }
-  return {pts,tS,tE,dur,rise:endV,dip,recov,range,brk};
+  return {pts,tS,tE,dur,rise:endV,dip,recov,range,brk,ref0:ref};
 }
 const sig=x=>1/(1+Math.exp(-x));
 function classify(A){
@@ -1399,9 +1399,14 @@ function drawGraph(parts){
   cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
   g.clearRect(0,0,W,H);
   const n=parts.length, top=n>1?16:0;
-  const pad=28, lo=-9, hi=9, X=u=>pad+u*(W-pad-12), Y=st=>10+top+(hi-Math.max(lo,Math.min(hi,st)))/(hi-lo)*(H-30-top);
+  // several syllables: keep each one at its real height in the sentence (not every syllable starting from the same line)
+  const START_LV=[0,-1.5,0,-0.5,0,-2];   // where each tone usually starts, relative to a mid voice (semitones)
+  const refs=parts.map(p=>p.A&&p.A.ref0).filter(Boolean), base=refs.length?median(refs):0;
+  const lvMed=n>1?median(parts.map(p=>START_LV[p.tgt]||0)):0;
+  const uOff=p=>n>1&&base&&p.A&&p.A.ref0?12*Math.log2(p.A.ref0/base):0, rOff=p=>n>1?(START_LV[p.tgt]||0)-lvMed:0;
+  const span=n>1?13:9, pad=28, lo=-span, hi=span, X=u=>pad+u*(W-pad-12), Y=st=>10+top+(hi-Math.max(lo,Math.min(hi,st)))/(hi-lo)*(H-30-top);
   g.font="11px "+css("--f-body"); g.fillStyle=css("--muted"); g.strokeStyle=css("--line"); g.lineWidth=1;
-  [[6,"높음"],[0,"시작"],[-6,"낮음"]].forEach(([v,l])=>{g.beginPath();g.setLineDash(v===0?[4,4]:[]);g.moveTo(pad,Y(v));g.lineTo(W-12,Y(v));g.stroke();g.fillText(l,2,Y(v)+4);});
+  (n>1?[[8,"높음"],[0,"내 평균"],[-8,"낮음"]]:[[6,"높음"],[0,"시작"],[-6,"낮음"]]).forEach(([v,l])=>{g.beginPath();g.setLineDash(v===0?[4,4]:[]);g.moveTo(pad,Y(v));g.lineTo(W-12,Y(v));g.stroke();g.fillText(l,2,Y(v)+4);});
   g.setLineDash([]);
   g.fillText("시간 →",W-52,H-4);
   $("lgRef").style.background=css(T(parts[0].tgt).color);
@@ -1415,13 +1420,14 @@ function drawGraph(parts){
     // reference shape for this syllable
     g.strokeStyle=css(Tg.color); g.globalAlpha=.55; g.lineWidth=6; g.lineCap="round"; g.lineJoin="round";
     g.beginPath(); let pen=false;
-    Tg.ref.forEach(p=>{ if(!p){pen=false;return;} const x=XX(p[0]),y=Y(p[1]); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
+    const ro=rOff(pt);
+    Tg.ref.forEach(p=>{ if(!p){pen=false;return;} const x=XX(p[0]),y=Y(p[1]+ro); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
     g.stroke(); g.globalAlpha=1;
     const A=pt.A; if(!A) return;
     // user's contour, stretched over this syllable's slot
     g.strokeStyle=css("--fg"); g.lineWidth=2.5; g.beginPath(); pen=false;
-    const span=(A.tE-A.tS)||1;
-    A.pts.forEach(p=>{ if(p.st===null){pen=false;return;} const x=XX((p.t-A.tS)/span),y=Y(p.st); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
+    const dt=(A.tE-A.tS)||1, uo=uOff(pt);
+    A.pts.forEach(p=>{ if(p.st===null){pen=false;return;} const x=XX((p.t-A.tS)/dt),y=Y(p.st+uo); if(!pen){g.moveTo(x,y);pen=true;} else g.lineTo(x,y); });
     g.stroke();
   });
 }
@@ -2044,7 +2050,7 @@ function startAuto(list,title){
 document.querySelector('.tab[data-tab="sent"]').addEventListener("click",renderSent);
 
 /* ---------- update check: a tab left open for days keeps running the old page ---------- */
-const APP_VERSION="2026-12-23a";
+const APP_VERSION="2026-12-23b";
 $("verLbl").textContent="앱 버전 "+APP_VERSION;
 async function checkUpdate(){
   try{ const r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
