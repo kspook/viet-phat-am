@@ -898,10 +898,11 @@ async function startRec(){
     analyser.getFloatTimeDomainData(buf);
     const t=performance.now()-t0, r=detectPitch(buf,actx.sampleRate);
     if(frames.length<15) noiseRms.push(r.rms);                       // first ~0.25s: background level
-    const noise=noiseRms.length?[...noiseRms].sort((p,q)=>p-q)[Math.floor(noiseRms.length*.3)]:0;
+    let noise=noiseRms.length?[...noiseRms].sort((p,q)=>p-q)[Math.floor(noiseRms.length*.3)]:0;
+    if(frames.length>=30) noise=Math.min(noise,noiseFloor(frames));    // a breath or word at the very start must not raise the gate
     const f=(r.f&&r.rms>Math.max(0.012,noise*2.5))?r.f:null;           // ignore "pitch" found in background noise
     if(f) peakRms=Math.max(peakRms,r.rms);
-    frames.push({t,f,rms:r.rms,noise});
+    frames.push({t,f,rf:r.f,rms:r.rms,noise});
     if(f&&r.rms>0.15*peakRms) lastVoice=t;                             // only real voice (not background) keeps the recording going
     $("meter").style.width=Math.min(100,r.rms*600)+"%";
     if(f&&!firstVoice) firstVoice=t;
@@ -1098,6 +1099,8 @@ function cleanFrames(fr){
     if(strong.length) fr=fr.map((f,i)=>{
       if(!f.f||(f.rms||0)>=0.35*pk) return f;
       let near=strong[0]; for(const j of strong) if(Math.abs(j-i)<Math.abs(near-i)) near=j;
+      // only judge against a strong frame close by (≈150 ms): a quieter word further away may sit at its own pitch
+      if(Math.abs((fr[near].t||0)-(f.t||0))>150) return f;
       return Math.abs(12*Math.log2(f.f/fr[near].f))>4?{...f,f:null}:f;
     });
   }
@@ -1348,7 +1351,16 @@ function renderSrTips(word,heard){
 function fixFor(p){
   return p.checked ? (p.tgt===2?"-p·-t·-c로 끝나는 음절의 sắc는 짧게 끊겨요. 높은 음에서 짧고 날카롭게 살짝 올리며 끊으세요.":"-p·-t·-c로 끝나는 음절의 nặng은 낮게 뚝 떨어뜨리며 짧게 끊으세요.") : T(p.tgt).fix;
 }
+// re-gate the whole take once it is over: the true background is the quietest part of the take,
+// so quieter later words are not lost when the first moments held a breath or a sound
+function regate(fr){
+  if(!fr.some(f=>f.rf!==undefined)) return fr;
+  const nf=noiseFloor(fr);
+  return fr.map(f=>{ if(f.rf===undefined) return f; const g=Math.max(0.012,Math.min((f.noise||0)*2.5,nf*2));
+    return {...f,f:(f.rf&&f.rms>g)?f.rf:null}; });
+}
 function score(){
+  frames=regate(frames);
   const sylls=target.trim().split(/\s+/), n=sylls.length;
   $("res").hidden=false;
   const parts = n===1 ? [judgeSyl(analyze(frames),sylls[0])]
@@ -2032,7 +2044,7 @@ function startAuto(list,title){
 document.querySelector('.tab[data-tab="sent"]').addEventListener("click",renderSent);
 
 /* ---------- update check: a tab left open for days keeps running the old page ---------- */
-const APP_VERSION="2026-12-19b";
+const APP_VERSION="2026-12-23a";
 $("verLbl").textContent="앱 버전 "+APP_VERSION;
 async function checkUpdate(){
   try{ const r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
